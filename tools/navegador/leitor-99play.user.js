@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Black House Futebol · leitor 99play
 // @namespace    blackhouse-futebol
-// @version      1.3
+// @version      1.4
 // @description  Com uma aba da 99play aberta no seu navegador, lê de 30 em 30 min as linhas de chutes, chutes ao gol e defesas (jogador, time e jogo) das ligas do projeto e manda para o Black House Futebol.
 // @match        https://99play.io/*
 // @grant        none
@@ -26,7 +26,7 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const lineOf = o => +(String(o.name).match(/(\d+(?:[.,]\d+)?)/)?.[1] ?? '').replace(',', '.');
 
-  async function coletar(horas = 36) {
+  async function coletar(horas = 48) {
     const ev = await get('GetEvents?' + qs({ eventCount: '0', sportId: '66', champIds: Object.keys(CHAMPS).join(',') }));
     const now = Date.now(), comp = Object.fromEntries((ev.competitors || []).map(c => [c.id, c.name]));
     const events = (ev.events || []).filter(e => CHAMPS[e.champId] && Date.parse(e.startDate) > now && Date.parse(e.startDate) < now + horas * 3600e3);

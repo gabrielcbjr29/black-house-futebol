@@ -15,7 +15,10 @@ const n2 = x => x.toFixed(2).replace('.', ',');
 const pc = x => Math.round(x * 100) + '%';
 const pct = x => (x >= 0 ? '+' : '') + (x * 100).toFixed(1).replace('.', ',') + '%';
 const hour = iso => new Date(iso).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
-const get = f => fetch('data/' + f + '?t=' + Math.floor(Date.now() / 60000)).then(r => r.ok ? r.json() : null).catch(() => null);
+// ?dia=amanha: jogos de amanhã (modelo de abertura + linhas que as casas já abriram); planilha e estratégias seguem no dia
+const AMANHA = new URLSearchParams(location.search).get('dia') === 'amanha';
+const DAYF = new Set(['bot.json', 'hunt.json', 'raiox.json']);
+const get = f => fetch('data/' + (AMANHA && DAYF.has(f) ? 'amanha/' : '') + f + '?t=' + Math.floor(Date.now() / 60000)).then(r => r.ok ? r.json() : null).catch(() => null);
 let D = null, ST = null, H = null, RX = null;
 const loadRX = async () => RX ??= await get('raiox.json');
 const POSN = { G: 'goleiros', D: 'defensores', M: 'meio-campistas', F: 'atacantes' }, POS1 = { G: 'GOL', D: 'DEF', M: 'MEI', F: 'ATA' };
@@ -202,8 +205,10 @@ function route() {
 async function main() {
   [D, ST] = await Promise.all([get('bot.json'), get('strategies.json')]);
   calIn(D?.cal); // calibração v2: curva e k do dia
-  if (!D) { $('#list').innerHTML = '<p class="hint">Dados ainda não publicados.</p>'; $('#dataPill').textContent = 'sem dados'; return; }
-  $('#dataPill').textContent = (D.demo ? 'DEMONSTRAÇÃO · ' : '') + 'atualizado ' + new Date(D.gen).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+  for (const a of document.querySelectorAll('#diaSw a')) a.classList.toggle('on', (a.dataset.dia === 'amanha') === AMANHA);
+  if (!D) { $('#list').innerHTML = `<p class="hint">${AMANHA ? 'Os jogos de amanhã ainda não foram publicados (saem na próxima coleta).' : 'Dados ainda não publicados.'}</p>`; $('#dataPill').textContent = 'sem dados'; return; }
+  if (AMANHA) document.body.classList.add('amanha');
+  $('#dataPill').textContent = (D.demo ? 'DEMONSTRAÇÃO · ' : '') + (AMANHA ? 'AMANHÃ ' + D.date.split('-').reverse().slice(0, 2).join('/') + ' · ' : '') + 'atualizado ' + new Date(D.gen).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
   if (D.demo) $('#dataPill').classList.add('demo');
   $('#fLg').innerHTML += [...new Set(D.games.map(g => g.lg))].map(l => `<option value="${l}">${LG[l]?.[1] ?? l}</option>`).join('');
   $('#fMk').innerHTML += Object.entries(MARKETS).map(([k, v]) => `<option value="${k}">${v.lb}</option>`).join('');

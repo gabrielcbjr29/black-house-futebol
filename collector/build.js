@@ -77,5 +77,26 @@ async function main() {
   catch (e) { console.log('raio-x: falhou (' + e.message + ')'); }
   console.log(`modelo: ${Object.keys(model.players).length} jogadores em ${open.length} jogos · escalação oficial em ${games.filter(g => g.lineup).length} · ${api.st.used} pedidos (cota restante ${api.st.remaining ?? '?'})`);
   await finishBot(slate);
+  // amanhã (28/11): as casas já abrem os mercados do dia seguinte. Modelo de abertura (sem escalação), linhas das
+  // casas e Raio-X em public/data/amanha/. Fora das estratégias e dos alertas: é só para ver e se antecipar.
+  try { await buildAmanha(api, H, prof, kits); } catch (e) { console.log('amanhã: falhou (' + e.message + ')'); }
+}
+async function buildAmanha(api, H, prof, kits0) {
+  const date = dayBR(new Date(Date.now() + 864e5));
+  const games = parseGames(await api.fixturesByDate(date)).filter(g => !DONE.has(g.status));
+  let injuries = {}, inj = [];
+  try { const raw = await api.injuriesByDate(date); injuries = parseInjuries(raw); inj = injuryList(raw); } catch (e) { console.log('amanhã · desfalques: falhou (' + e.message + ')'); }
+  for (const g of games) g.fase = 'abertura';
+  const model = buildModel(games, H, prof, injuries);
+  const refs = Object.fromEntries(games.filter(g => g.ref).map(g => [g.ref, prof.RF[refKey(g.ref)] ?? null]));
+  let kits = { kit: {}, num: {} };
+  try { kits = kitsForBot(loadKits(), { games, model }); } catch { kits = kits0 ?? kits; }
+  const slate = { date, amanha: true, gen: new Date().toISOString(), games, injuries, inj, model, refs, kits, api: { used: api.st.used, remaining: api.st.remaining }, hist: H.fixtures.length };
+  const OUT2 = new URL('amanha/', OUT);
+  mkdirSync(OUT2, { recursive: true });
+  writeFileSync(new URL('slate.json', OUT2), JSON.stringify(slate));
+  try { const rx = buildRaiox(H, games, model, { date, inj }); writeFileSync(new URL('raiox.json', OUT2), JSON.stringify(rx)); } catch (e) { console.log('amanhã · raio-x: falhou (' + e.message + ')'); }
+  console.log(`amanhã ${date}: ${games.length} jogos · ${Object.keys(model.players).length} jogadores`);
+  await finishBot(slate, { out: OUT2, amanha: true });
 }
 if (import.meta.url === `file://${process.argv[1]}`) main().catch(e => { console.error(e); process.exit(1); });

@@ -8,7 +8,13 @@
 //
 // Instalação (uma vez, e de novo quando mudar a lista de comandos): <url-da-função>?setup=<WEBHOOK_SECRET>
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 const APP_URL = 'https://gabrielcbjr29.github.io/black-house-futebol/';
+// Dia que o chat está vendo (28/11): /amanha liga o modo amanhã (bot_config DIA_<chat>), /hojemodo volta. Vale para a
+// conversa daquele chat; envios automáticos (push, alertas, estratégias) continuam sempre no dia de hoje.
+const DIA = new AsyncLocalStorage<{ amanha: boolean }>();
+const isAmanha = () => DIA.getStore()?.amanha === true;
+const dayUrl = (u: string, f: string) => u.replace(/bot\.json$/, (isAmanha() ? 'amanha/' : '') + f);
 type Cfg = { token: string; secret: string; allowed: string[]; dataUrl: string; report: string; at: number };
 let CFG: Cfg | null = null;
 async function cfg(): Promise<Cfg> {
@@ -44,26 +50,29 @@ type Game = { id: number; lg: number; utc: string; st: string; h: string; a: str
 type Data = { date: string; gen: string; demo?: boolean; games: Game[]; rows: Row[]; inj: { g: number; n: string; t: string; st: string; why: string }[];
   mdl: { p: Record<string, MPlayer>; t: Record<string, { h: number; a: number; hn: string; an: string; pj: { h: Record<string, number>; a: Record<string, number> }; ref: string | null; rf: number }> };
   ks: Record<string, number>; cal?: Record<string, { k: number; pl?: { a: number; b: number } }>; houses: { house: string; at: string; n: number }[];
-  refs?: Record<string, { n: number; f: number; fpg: number; lfpg: number; cpg: number; lg: number } | null>; rowsU?: Row[] };
+  refs?: Record<string, { n: number; f: number; fpg: number; lfpg: number; cpg: number; lg: number } | null>; rowsU?: Row[]; amanha?: boolean };
 type Hunt = { date: string; gen: string; p: Record<string, number[][]> };
 
-let CACHE: { at: number; data: Data } | null = null;
+let CACHE: { at: number; data: Data } | null = null, CACHE_A: { at: number; data: Data } | null = null;
 async function data(): Promise<Data> {
-  if (CACHE && Date.now() - CACHE.at < 120_000) return CACHE.data;
-  const r = await fetch((await cfg()).dataUrl + '?t=' + Math.floor(Date.now() / 120_000), { headers: { 'Cache-Control': 'no-cache' } });
-  if (!r.ok) throw new Error('dados indisponíveis (' + r.status + ')');
-  CACHE = { at: Date.now(), data: await r.json() };
-  return CACHE.data;
+  const a = isAmanha(), C = a ? CACHE_A : CACHE;
+  if (C && Date.now() - C.at < 120_000) return C.data;
+  const r = await fetch(dayUrl((await cfg()).dataUrl, 'bot.json') + '?t=' + Math.floor(Date.now() / 120_000), { headers: { 'Cache-Control': 'no-cache' } });
+  if (!r.ok) throw new Error(a ? 'os jogos de amanhã ainda não foram publicados (saem na próxima coleta)' : 'dados indisponíveis (' + r.status + ')');
+  const v = { at: Date.now(), data: await r.json() };
+  if (a) CACHE_A = v; else CACHE = v;
+  return v.data;
 }
 
 // Caçador: últimos 20 jogos de cada jogador do dia (arquivo à parte, só carrega quando alguém usa)
-let HCACHE: { at: number; data: Hunt } | null = null;
+const HCACHE: Record<string, { at: number; data: Hunt }> = {};
 async function hunt(): Promise<Hunt> {
-  if (HCACHE && Date.now() - HCACHE.at < 300_000) return HCACHE.data;
-  const r = await fetch((await cfg()).dataUrl.replace(/bot\.json$/, 'hunt.json') + '?t=' + Math.floor(Date.now() / 300_000), { headers: { 'Cache-Control': 'no-cache' } });
+  const k = isAmanha() ? 'a' : 'h', C = HCACHE[k];
+  if (C && Date.now() - C.at < 300_000) return C.data;
+  const r = await fetch(dayUrl((await cfg()).dataUrl, 'hunt.json') + '?t=' + Math.floor(Date.now() / 300_000), { headers: { 'Cache-Control': 'no-cache' } });
   if (!r.ok) throw new Error('dados do caçador indisponíveis (' + r.status + ')');
-  HCACHE = { at: Date.now(), data: await r.json() };
-  return HCACHE.data;
+  HCACHE[k] = { at: Date.now(), data: await r.json() };
+  return HCACHE[k].data;
 }
 
 // Raio-X (estatísticas pré-jogo, tendências L x/y e árbitros): raiox.json, só carrega quando alguém usa
@@ -71,13 +80,14 @@ type RXRow = (number | string | null)[];
 type RXT = { g: number; t: number; k: string; s: string; side: string; l: number; x: number; y: number; v: string; b?: number; vals: number[] };
 type RX = { date: string; gen: string; tn: Record<string, string>; g: { id: number; lg: number; utc: string; h: number; a: number; ref: string | null; rk: string | null; tm: Record<string, RXRow[]>; h2h: RXRow[]; inj: { n: string; t: string; st: string; why: string }[] }[];
   rf: Record<string, any>; tr: RXT[]; pt: { pid: string; g: number; mk: string; l: number; x: number; y: number; p90: number | null; vals: number[] }[] };
-let XCACHE: { at: number; data: RX } | null = null;
+const XCACHE: Record<string, { at: number; data: RX }> = {};
 async function raiox(): Promise<RX | null> {
-  if (XCACHE && Date.now() - XCACHE.at < 300_000) return XCACHE.data;
-  const r = await fetch((await cfg()).dataUrl.replace(/bot\.json$/, 'raiox.json') + '?t=' + Math.floor(Date.now() / 300_000), { headers: { 'Cache-Control': 'no-cache' } }).catch(() => null);
+  const k = isAmanha() ? 'a' : 'h', C = XCACHE[k];
+  if (C && Date.now() - C.at < 300_000) return C.data;
+  const r = await fetch(dayUrl((await cfg()).dataUrl, 'raiox.json') + '?t=' + Math.floor(Date.now() / 300_000), { headers: { 'Cache-Control': 'no-cache' } }).catch(() => null);
   if (!r?.ok) return null;
-  XCACHE = { at: Date.now(), data: await r.json() };
-  return XCACHE.data;
+  XCACHE[k] = { at: Date.now(), data: await r.json() };
+  return XCACHE[k].data;
 }
 
 // ---------- textos ----------
@@ -241,7 +251,7 @@ ${hitsTxt(r)}
 🧠 Modelo BH <b>${n1(r.pj)}</b>${r.k === 'p' && r.st ? ' · ' + STL(r) : ''}${mins}${nums}${ctxTxt(r)}${ref}</blockquote>${why.length ? `\n<blockquote expandable><b>Por que sim / por que não</b>\n${why.join('\n')}</blockquote>` : ''}`;
 }
 function header(d: Data, title: string, extra = '') {
-  return `<b>${title}</b>\n<i>${dateBR(d.date)} · ${d.games.length} jogos · atualizado ${hourBR(d.gen)}${d.demo ? ' · demonstração' : ''}${extra}</i>\n`;
+  return `<b>${title}</b>\n<i>${d.amanha ? '📅 AMANHÃ · ' : ''}${dateBR(d.date)} · ${d.games.length} jogos · atualizado ${hourBR(d.gen)}${d.demo ? ' · demonstração' : ''}${extra}</i>\n`;
 }
 type Out = { text: string; kb?: unknown; force?: boolean };
 const BTN = (text: string, data: string) => ({ text, callback_data: data.slice(0, 64) });
@@ -1246,6 +1256,10 @@ async function alertas(entries: any[]) {
 
 const HELP = `<b>📖 COMANDOS</b>
 
+<b>Dia</b>
+/amanha · ver os jogos de amanhã (modelo de abertura e linhas que as casas já abriram; todos os comandos passam a mostrar amanhã)
+/hojemodo · voltar para hoje
+
 <b>Melhores do dia</b>
 /top · /top 20 · todos os mercados
 /valor · odd de casa com EV de 3% a 15%
@@ -1332,9 +1346,10 @@ async function answer(text: string, chatId: number, page = 1): Promise<Out> {
   if (cmd === 'start' || cmd === 'inicio' || cmd === 'menu') {
     const d = await data().catch(() => null);
     const a = d ? open(d).filter(r => r.gr === 'A+' || r.gr === 'A').length : 0;
-    const head = `<b>⚽ BLACK HOUSE · PROPS FUTEBOL</b>\n${d ? `<i>${dateBR(d.date)} · ${d.games.length} jogos · ${a} linhas nota A ou A+</i>\n` : ''}`;
-    if (cmd === 'inicio') return { text: head + '\nO que você quer ver?', kb: HUB };
-    return { text: head + `\nEscolha abaixo ou digite um comando (/ajuda).\n\n<i>Seu ID: <code>${chatId}</code></i>`, kb: MENU };
+    const am = isAmanha(), dayRow = [am ? BTN('↩️ Voltar para hoje', '/hojemodo') : BTN('📅 Ver jogos de amanhã', '/amanha')];
+    const head = `<b>⚽ BLACK HOUSE · PROPS FUTEBOL</b>\n${am ? '📅 <b>MODO AMANHÃ</b>: modelo de abertura (sem escalação) e as linhas que as casas já abriram. Fora das estratégias e dos alertas.\n' : ''}${d ? `<i>${dateBR(d.date)} · ${d.games.length} jogos · ${a} linhas nota A ou A+</i>\n` : am ? '<i>Os jogos de amanhã ainda não foram publicados (saem na próxima coleta).</i>\n' : ''}`;
+    if (cmd === 'inicio') return { text: head + '\nO que você quer ver?', kb: { inline_keyboard: [...HUB.inline_keyboard, dayRow] } };
+    return { text: head + `\nEscolha abaixo ou digite um comando (/ajuda).\n\n<i>Seu ID: <code>${chatId}</code></i>`, kb: { inline_keyboard: [dayRow, ...MENU.inline_keyboard] } };
   }
   if (cmd === 'hoje') { const d = await data().catch(() => null); return { text: `<b>🔥 HOJE</b>\n${d ? `<i>${dateBR(d.date)} · ${d.games.length} jogos · atualizado ${hourBR(d.gen)}</i>\n` : ''}\nEscolha a lista:`, kb: HOJE }; }
   if (cmd === 'modelobh') return { text: `<b>🧠 MODELO BH</b>\nTaxa por 90 minutos de cada jogador × minutos esperados × contexto do jogo (o que o adversário cede, mando e árbitro), calibrado toda madrugada com o histórico real.\n\nSem linha de casa, os tops usam a linha de referência do modelo. Na sua casa a linha pode ser outra: confira em "Chance de uma linha".`, kb: MODELO_HUB };
@@ -1506,9 +1521,21 @@ async function handle(update: any) {
   if (im) { if (cq) await TG('answerCallbackQuery', { callback_query_id: cq.id }); await sendCard(chatId, im[1]); return; }
   if (/^\/pdf(@\S+)?(\s|$)/i.test(text)) { if (cq) await TG('answerCallbackQuery', { callback_query_id: cq.id }); if (!(await sendPDF(chatId))) await TG('sendMessage', { chat_id: chatId, text: 'O PDF do dia ainda não foi gerado. Tente de novo depois da próxima coleta (aos :20 e :50).' }); return; }
   if (/^\/cards(@\S+)?(\s|$)/i.test(text)) { if (cq) await TG('answerCallbackQuery', { callback_query_id: cq.id }); await sendCards(chatId, text.split(/\s+/)[1]); return; }
+  // dia da conversa: /amanha e /hojemodo trocam e abrem o menu; o resto roda no dia escolhido
+  const dm = /^\/(amanha|amanhã|hojemodo)(@\S+)?$/i.exec(text.trim());
+  if (dm) {
+    const k = `DIA_${chatId}`;
+    if (/^amanh/i.test(dm[1])) await sb('bot_config?on_conflict=key', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ key: k, value: 'amanha', updated_at: new Date().toISOString() }) }).catch(() => null);
+    else await sb(`bot_config?key=eq.${k}`, { method: 'DELETE' }).catch(() => null);
+    text = '/menu';
+  }
+  const amanha = ((await sb(`bot_config?key=eq.DIA_${chatId}&select=value`).catch(() => null))?.[0]?.value) === 'amanha';
+  return DIA.run({ amanha }, () => handleCmd(text!, chatId, cq, msg));
+}
+async function handleCmd(text: string, chatId: number, cq: any, msg: any) {
   let page = 1;
   const pm = /^([prx]):(\d+):(.+)$/.exec(text); let refreshed = false;
-  if (pm) { page = pm[1] === 'x' ? -(+pm[2]) : +pm[2]; text = pm[3]; if (pm[1] === 'r') { CACHE = null; refreshed = true; } }
+  if (pm) { page = pm[1] === 'x' ? -(+pm[2]) : +pm[2]; text = pm[3]; if (pm[1] === 'r') { if (isAmanha()) CACHE_A = null; else CACHE = null; refreshed = true; } }
   if (cq) await TG('answerCallbackQuery', { callback_query_id: cq.id, ...(refreshed ? { text: '🔄 Dados atualizados' } : {}) });
   if (!text.startsWith('/')) { await TG('sendMessage', { chat_id: chatId, text: 'Escolha abaixo ou digite /ajuda.', reply_markup: MENU }); return; }
   let res: Out;
@@ -1553,7 +1580,7 @@ Deno.serve(async (req: Request) => {
       ['jogo', 'Linhas de um jogo'], ['jogador', 'Linhas de um jogador'], ['cacador', 'Caçador de props (filtros)'], ['tendencia', 'Método Tendência'], ['sequencias', 'Sequências de 5+ jogos'], ['arbitros', 'Árbitros do dia'], ['raiox', 'Raio-X do jogo'], ['multipla', 'Múltipla (ex.: /multipla 3)'], ['jogos', 'Jogos de hoje'], ['desfalques', 'Desfalques'], ['resumo', 'Resumo da rodada'],
       ['cards', 'Melhores do dia em imagem'], ['pdf', 'PDF do dia'], ['modelo', 'Modelo BH: chance de qualquer linha'], ['testes', 'Testes do Modelo BH'], ['topchutes', 'Top 10 do modelo em chutes'], ['topfaltas', 'Top 10 em faltas e desarmes'],
       ['receber', 'Receber os tops todo dia'], ['odd', 'Odd mínima das entradas'], ['banca', 'Entradas registradas, lucro e ROI'], ['ontem', 'Resultado de ontem'], ['estrategias', 'Modelo por mercado: placar e entradas'], ['gabarito', 'Gabarito de ontem por mercado'],
-      ['hoje', 'Listas de hoje'], ['acessos', 'Acessos ao bot (administrador)'], ['ajuda', 'Todos os comandos'], ['app', 'Abrir o app']].map(([command, description]) => ({ command, description })) });
+      ['hoje', 'Listas de hoje'], ['amanha', 'Ver os jogos de amanhã'], ['hojemodo', 'Voltar para os jogos de hoje'], ['acessos', 'Acessos ao bot (administrador)'], ['ajuda', 'Todos os comandos'], ['app', 'Abrir o app']].map(([command, description]) => ({ command, description })) });
     const me = await TG('getMe', {}), info = await TG('getWebhookInfo', {});
     return json({ ok: !!hook.ok, webhook: hook, endereco: info.result?.url, erro_recente: info.result?.last_error_message ?? null, comandos: cmds.ok, bot: me.result?.username ? '@' + me.result.username : null });
   }

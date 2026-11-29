@@ -88,6 +88,12 @@ As regras das estratégias não mudaram; mudou só o modelo (as entradas a parti
   odd de casa (chance do modelo, odd, casa, hora). Serve para medir o peso da chance implícita da casa (mistura modelo × mercado,
   ponto de partida 70/30) quando houver amostra; ainda não entra na chance.
 
+## Amanhã (desde 28/11/2026)
+A coleta também monta o dia seguinte em `public/data/amanha/` (slate, bot, hunt, raiox): modelo de abertura (sem escalação),
+linhas que as casas já abriram (os leitores leem as próximas 48 h) e Raio-X. Fica fora das estratégias, dos alertas e da planilha.
+Site: botão Hoje | Amanhã (`?dia=amanha`). Bot: `/amanha` liga o modo amanhã no chat (bot_config `DIA_<chat>`), `/hojemodo` volta;
+todos os comandos de lista passam a ler `amanha/bot.json`. Custa 2 pedidos a mais da API-Football por coleta.
+
 ## Pendências conhecidas
 - 99play: desde 28/11 lida pelo leitor 99play do projeto da NBA (Tampermonkey `leitor99.user.js` 1.4, no Chrome do usuário, de 30 em 30 min),
   que manda para `linhas` com o token da NBA (conferido em `c99-ingest/leitor99.user.js`, sem guardar o token aqui). A tarefa agendada
