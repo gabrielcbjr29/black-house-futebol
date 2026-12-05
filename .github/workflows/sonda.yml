@@ -1,0 +1,15 @@
+name: Sonda de API
+# Roda só quando chamado (Actions → Sonda de API → Run workflow). Testa a chave do secret SONDA_KEY sem imprimi-la.
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  sonda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node tools/sonda-api.mjs
+        env:
+          SONDA_KEY: ${{ secrets.SONDA_KEY }}
