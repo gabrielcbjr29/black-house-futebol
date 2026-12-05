@@ -1,5 +1,5 @@
 name: Sonda de API
-# Roda só quando chamado (Actions → Sonda de API → Run workflow). Testa a chave do secret SONDA_KEY sem imprimi-la.
+# Roda só quando chamado (Actions → Sonda de API → Run workflow). Testa a chave da The Odds API (secret ODDS_API_KEY) sem imprimi-la.
 on: workflow_dispatch
 permissions: { contents: read }
 jobs:
@@ -12,4 +12,4 @@ jobs:
         with: { node-version: 20 }
       - run: node tools/sonda-api.mjs
         env:
-          SONDA_KEY: ${{ secrets.SONDA_KEY }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
