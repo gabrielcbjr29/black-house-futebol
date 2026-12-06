@@ -91,3 +91,17 @@ test('registro de preços: guarda a primeira e a última leitura antes do jogo, 
   const e = P['1|SH|o|1.5'];
   assert.equal(e.a.o, 1.9); assert.equal(e.z.o, 1.75); assert.equal(e.z.h, '99play'); assert.equal(Object.keys(P).length, 1);
 });
+test('cartões em teste: perfil pelas faltas e fora das estratégias com histórico', async () => {
+  const { cardProfiles } = await import('../collector/profiles.js');
+  const { pickStrategies } = await import('../collector/strategies.js');
+  const H = synthHistory({ seed: 9, rounds: 12, nTeams: 8 });
+  const CP = cardProfiles(H.fixtures);
+  assert.ok(CP.G > 0 && CP.G < 1, 'cartões por falta da liga');
+  for (const t of Object.values(CP.T)) assert.ok(t.f > 0.3 && t.f < 3);
+  const base = { d: 1.9, p: 0.62, e: 0.18, nt: 70, gr: 'A', lg: 39, utc: new Date(Date.now() + 864e5).toISOString(), g: 1, k: 't', t: 'A', o: 'B', n: 'A', fase: 'abertura' };
+  const bot = { date: '2026-12-06', gen: '', rows: [{ ...base, id: 't1-1', m: 'TYC', l: 1.5, xp: 1 }, { ...base, id: 't1-1', m: 'TFC', l: 11.5 }], rowsU: [] };
+  const st = pickStrategies(bot);
+  const yc = st.picks.filter(p => p.mk === 'TYC');
+  assert.ok(yc.length && yc.every(p => p.strategy_id === 'x-tyc'), 'cartão só na estratégia de teste');
+  assert.equal(st.strategies.find(s => s.id === 'x-tyc').alert, 'nunca');
+});

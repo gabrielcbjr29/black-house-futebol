@@ -3,7 +3,7 @@
 //   abertura  = escalação ainda não saiu (titularidade provável, pelo histórico recente);
 //   escalacao = escalação oficial publicada (cerca de 60 min antes): titular, banco ou fora.
 import { MARKETS, PLAYER_MK, projectTeams, playerContext, playerMu, posShape, LEAGUE_PRIOR } from '../public/engine.js';
-import { leagueParams, teamProfiles, teamAvg, posPriors, playerProfiles, refereeFactors, oppPosition, defenseRanks, refKey, lgOf } from './profiles.js';
+import { leagueParams, teamProfiles, teamAvg, posPriors, playerProfiles, refereeFactors, oppPosition, defenseRanks, refKey, lgOf, cardProfiles } from './profiles.js';
 import { P as PI, T as TI } from './history.js';
 
 const r3 = x => Math.round(x * 1000) / 1000;
@@ -11,13 +11,13 @@ const neutralTeam = { n: 0, shF: 1, shA: 1, sotF: 1, sotA: 1, fcF: 1, fcA: 1, po
 
 export function buildProfiles(H) {
   const LP = leagueParams(H.fixtures);
-  return { LP, TP: teamProfiles(H.fixtures, LP), PP: playerProfiles(H.fixtures, posPriors(H.fixtures)), RF: refereeFactors(H.fixtures, LP), OP: oppPosition(H.fixtures), DEF: defenseRanks(H.fixtures) };
+  return { LP, TP: teamProfiles(H.fixtures, LP), PP: playerProfiles(H.fixtures, posPriors(H.fixtures)), RF: refereeFactors(H.fixtures, LP), OP: oppPosition(H.fixtures), DEF: defenseRanks(H.fixtures), CP: cardProfiles(H.fixtures) };
 }
 
 /* games: [{ id, lg, utc, home:{id,name}, away:{id,name}, ref, status, lineup?: {[teamId]: {xi:[ids], bench:[ids]}} }]
    injuries: { [fixtureId]: { [playerId]: 'out' | 'doubt' } } */
 export function buildModel(games, H, prof = buildProfiles(H), injuries = {}) {
-  const { LP, TP, PP, RF, OP = {}, DEF = {} } = prof;
+  const { LP, TP, PP, RF, OP = {}, DEF = {} } = prof, CP = prof.CP ?? cardProfiles(H.fixtures);
   // confrontos: jogos de cada adversário de hoje (para achar quem já jogou contra ele)
   const oppIds = new Set(games.flatMap(g => [String(g.home.id), String(g.away.id)])), fxOf = {};
   for (const f of H.fixtures) for (const t of [f.h, f.a]) if (oppIds.has(String(t))) (fxOf[t] ??= []).push(f);
@@ -36,6 +36,10 @@ export function buildModel(games, H, prof = buildProfiles(H), injuries = {}) {
       .map(f => { const a = f.t[g.home.id], b = f.t[g.away.id]; return [f.d.slice(0, 10), a[TI.sh], a[TI.sot], a[TI.fc], b[TI.sh], b[TI.sot], b[TI.fc]]; });
     teams[g.id] = { lg: g.lg, h: g.home.id, a: g.away.id, hn: g.home.name, an: g.away.name, ref: g.ref || null, rf: ref, pj: { h: rnd(pj.h), a: rnd(pj.a) },
       n: [th.n, ta.n], last: { h: th.last, a: ta.last }, h2h, def: { h: DEF[g.home.id] ?? null, a: DEF[g.away.id] ?? null },
+      // cartões (experimental): faltas previstas × cartões por falta (liga × time × árbitro); cl = últimos amarelos [do time, do adversário]
+      cards: (() => { const lc = CP.L[g.lg] ?? CP.G, rc = CP.R[refKey(g.ref)]?.f ?? 1, tf = id => CP.T[id]?.f ?? 1;
+        return { h: r3(pj.h.fc * lc * tf(g.home.id) * rc), a: r3(pj.a.fc * lc * tf(g.away.id) * rc), rc }; })(),
+      cl: { h: CP.last[g.home.id] ?? [], a: CP.last[g.away.id] ?? [] },
       // titulares importantes: os 5 com mais titularidade × minutos no elenco recente (o monitor avisa se um deles cair)
       reg: Object.fromEntries([['h', g.home.id], ['a', g.away.id]].map(([s, tid]) => [s, (squads[tid] ?? []).map(pid => [pid, PP[pid]]).filter(([, p]) => p && p.ps >= 0.8)
         .sort((a, b) => b[1].ps * b[1].ms - a[1].ps * a[1].ms).slice(0, 5).map(([pid]) => [pid, H.players[pid] ?? pid])])) };

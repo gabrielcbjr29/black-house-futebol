@@ -22,7 +22,7 @@ async function tokenNBA(t: string) {
   if (r?.status === 200) { NBA_OK.add(t); return true; }
   return false;
 }
-const MK = new Set(['SH', 'SOT', 'SH1', 'SOT1', 'FC', 'FS', 'TK', 'SV', 'TSH', 'TSOT', 'TFC', 'JSH', 'JSOT', 'JFC']);
+const MK = new Set(['SH', 'SOT', 'SH1', 'SOT1', 'FC', 'FS', 'TK', 'SV', 'TSH', 'TSOT', 'TFC', 'JSH', 'JSOT', 'JFC', 'TYC', 'JYC']);
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   const url = new URL(req.url);

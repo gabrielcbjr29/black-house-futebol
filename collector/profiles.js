@@ -264,3 +264,31 @@ export function defenseRanks(fixtures, { win = 12 } = {}) {
   }
   return out; // [valor, posição, de quantos]
 }
+
+/* cartões (05/12/2026, experimental): amarelos do time = soma dos amarelos dos jogadores. Modelo pelas faltas:
+   cartões previstos = faltas previstas × cartões por falta da liga × fator do time × fator do árbitro (os dois encolhidos).
+   Teste walk-forward (3.323 jogos): 1,4% de log loss no time e 1,5% no jogo contra a média da liga; só o time/árbitro
+   sem as faltas não ganhava. KC/KR = quantos jogos "de liga" puxam o fator para 1. */
+export function cardProfiles(fixtures, KC = 40, KR = 40) {
+  const yc = (f, t) => f.p.reduce((s, r) => s + (r[P.team] === t ? (r[P.yc] || 0) : 0), 0);
+  const L = {}, Tm = {}, R = {}, last = {};
+  const fx = fixtures.filter(f => f.p?.length && f.t?.[f.h] && f.t?.[f.a]).sort((a, b) => a.d < b.d ? -1 : 1);
+  const add = (o, k, c, fc) => { const x = o[k] ??= { c: 0, f: 0, n: 0 }; x.c += c; x.f += fc; x.n++; };
+  for (const f of fx) {
+    const yh = yc(f, f.h), ya = yc(f, f.a), fh = f.t[f.h][T.fc], fa = f.t[f.a][T.fc];
+    add(L, f.lg, yh + ya, fh + fa);
+    add(Tm, f.h, yh, fh); add(Tm, f.a, ya, fa);
+    if (f.ref) add(R, refKey(f.ref), yh + ya, fh + fa);
+    (last[f.h] ??= []).unshift([yh, ya]); (last[f.a] ??= []).unshift([ya, yh]);
+  }
+  const all = Object.values(L).reduce((a, x) => ({ c: a.c + x.c, f: a.f + x.f }), { c: 0, f: 0 }), G = all.f && all.c ? all.c / all.f : 0.17;
+  const lcpf = Object.fromEntries(Object.entries(L).map(([k, x]) => [k, r3(x.f > 0 && x.c > 0 ? x.c / x.f : G)]));
+  // fator = (cartões + prior) / (faltas × taxa da liga + prior), com o prior em "jogos médios" (≈ 24 faltas por jogo)
+  const fac = (x, base, K) => x ? r3((x.c + K * 24 * base) / (x.f * base + K * 24 * base)) : 1;
+  return {
+    G: r3(G), L: lcpf,
+    T: Object.fromEntries(Object.entries(Tm).map(([k, x]) => [k, { n: x.n, f: fac({ c: x.c, f: x.f }, G, KC / 2) }])),
+    R: Object.fromEntries(Object.entries(R).map(([k, x]) => [k, { n: x.n, f: fac(x, G, KR) }])),
+    last: Object.fromEntries(Object.entries(last).map(([k, v]) => [k, v.slice(0, 20)])),
+  };
+}

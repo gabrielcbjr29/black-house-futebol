@@ -8,9 +8,9 @@
 const APP = 'https://gabrielcbjr29.github.io/black-house-futebol/data/';
 // índice de cada mercado no results.json (jogador: [min, chutes, no gol, faltas com., faltas sofr., desarmes, defesas];
 // time e jogo: [90, chutes, no gol, faltas]). 1º tempo do jogador: conferência manual (a API não traz por tempo).
-const RIDX: Record<string, number> = { SH: 1, SOT: 2, FC: 3, FS: 4, TK: 5, SV: 6, TSH: 1, TSOT: 2, TFC: 3, JSH: 1, JSOT: 2, JFC: 3 };
+const RIDX: Record<string, number> = { SH: 1, SOT: 2, FC: 3, FS: 4, TK: 5, SV: 6, TSH: 1, TSOT: 2, TFC: 3, JSH: 1, JSOT: 2, JFC: 3, TYC: 4, JYC: 4 };
 const MANUAL = new Set(['SH1', 'SOT1']);
-const MKN: Record<string, string> = { SH: 'Chutes', SOT: 'Chutes ao gol', SH1: 'Chutes 1º tempo', SOT1: 'Chutes ao gol 1º tempo', FC: 'Faltas cometidas', FS: 'Faltas sofridas', TK: 'Desarmes', SV: 'Defesas', TSH: 'Chutes do time', TSOT: 'Chutes ao gol do time', TFC: 'Faltas do time', JSH: 'Chutes no jogo', JSOT: 'Chutes ao gol no jogo', JFC: 'Faltas no jogo' };
+const MKN: Record<string, string> = { SH: 'Chutes', SOT: 'Chutes ao gol', SH1: 'Chutes 1º tempo', SOT1: 'Chutes ao gol 1º tempo', FC: 'Faltas cometidas', FS: 'Faltas sofridas', TK: 'Desarmes', SV: 'Defesas', TSH: 'Chutes do time', TSOT: 'Chutes ao gol do time', TFC: 'Faltas do time', JSH: 'Chutes no jogo', JSOT: 'Chutes ao gol no jogo', JFC: 'Faltas no jogo', TYC: 'Cartões do time', JYC: 'Cartões no jogo' };
 const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
 async function sb(path: string, init: RequestInit = {}) {
   const url = Deno.env.get('SUPABASE_URL'), key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -140,9 +140,11 @@ async function record(silent = false) {
   const evMin = +((await cfg('ALERT_EV')) ?? .05) || .05;
   // estratégias com alerta "sempre" (Tendência) não usam o corte de EV; a regra de 1 alerta por jogador/time no dia vale para todas
   const always = new Set(st.strategies.filter((s: any) => s.alert === 'sempre').map((s: any) => s.id));
+  // alert 'nunca' (cartões em teste, 05/12): só papel
+  const never = new Set(st.strategies.filter((s: any) => s.alert === 'nunca').map((s: any) => s.id));
   const alertedPid = new Set(have.filter(h => h.alerted).map(h => h.pid)), best = new Map<string, any>();
   const score = (x: any) => always.has(x.strategy_id) ? Math.max(x.edge ?? -1, evMin) : (x.edge ?? -1);
-  for (const x of fresh) if ((always.has(x.strategy_id) || (x.edge ?? -1) >= evMin) && !alertedPid.has(x.pid) && (!best.has(x.pid) || score(x) > score(best.get(x.pid)))) best.set(x.pid, x);
+  for (const x of fresh) if (!never.has(x.strategy_id) && (always.has(x.strategy_id) || (x.edge ?? -1) >= evMin) && !alertedPid.has(x.pid) && (!best.has(x.pid) || score(x) > score(best.get(x.pid)))) best.set(x.pid, x);
   // limite de exposição: no máximo N alertas por jogo no dia (bot_config ALERT_POR_JOGO, padrão 2), ficam os de maior EV.
   // Entradas do mesmo jogo andam juntas (ritmo, árbitro, placar); o papel continua gravando todas, então nenhuma estratégia muda de regra.
   const perGame = Math.max(1, Math.round(+((await cfg('ALERT_POR_JOGO')) ?? 2) || 2));

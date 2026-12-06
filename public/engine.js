@@ -28,6 +28,9 @@ export const MARKETS = {
   JSH: { lb: 'Chutes no jogo', short: 'chutes jogo', kind: 'j', st: 'sh', k: 20 },
   JSOT: { lb: 'Chutes ao gol no jogo', short: 'no gol jogo', kind: 'j', st: 'sot', k: 15 },
   JFC: { lb: 'Faltas no jogo', short: 'faltas jogo', kind: 'j', st: 'fc', k: 40 },
+  // cartões (05/12/2026, experimental: papel, sem alerta e sem stake). Amarelos; quase Poisson (k alto)
+  TYC: { lb: 'Cartões do time', short: 'cartões time', kind: 't', st: 'yc', k: 60, xp: 1 },
+  JYC: { lb: 'Cartões no jogo', short: 'cartões jogo', kind: 'j', st: 'yc', k: 80, xp: 1 },
 };
 /* aplica a calibração do walk-forward (calib.json) e devolve o que mudou.
    v2 (19/11/2026): por mercado, o que venceu fora da amostra: fator da média (global ou por liga), k e curva de chance. */

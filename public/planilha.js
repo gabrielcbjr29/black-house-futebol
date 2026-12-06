@@ -14,7 +14,7 @@ const hBR = iso => iso ? new Date(iso).toLocaleTimeString('pt-BR', { timeZone: '
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const shift = (d, k) => new Date(Date.parse(d + 'T12:00:00Z') + k * 864e5).toISOString().slice(0, 10);
 const MKN = { SH: 'Chutes', SOT: 'Chutes ao gol', SH1: 'Chutes 1º tempo', SOT1: 'No gol 1º tempo', FC: 'Faltas cometidas', FS: 'Faltas sofridas', TK: 'Desarmes', SV: 'Defesas',
-  TSH: 'Chutes do time', TSOT: 'No gol do time', TFC: 'Faltas do time', JSH: 'Chutes no jogo', JSOT: 'No gol no jogo', JFC: 'Faltas no jogo' };
+  TSH: 'Chutes do time', TSOT: 'No gol do time', TFC: 'Faltas do time', JSH: 'Chutes no jogo', JSOT: 'No gol no jogo', JFC: 'Faltas no jogo', TYC: 'Cartões do time 🧪', JYC: 'Cartões no jogo 🧪' };
 const ST = { aberta: 'Aberta', green: 'Green', red: 'Red', void: 'Anulada' };
 const STI = { aberta: '⏳', green: '🟩', red: '🟥', void: '⬜' };
 

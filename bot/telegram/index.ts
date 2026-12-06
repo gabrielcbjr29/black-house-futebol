@@ -41,7 +41,7 @@ async function sb(path: string, init: RequestInit = {}) {
 }
 const TG = async (m: string, body: unknown) => { const c = await cfg(); return fetch(`https://api.telegram.org/bot${c.token}/${m}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()); };
 
-type Row = { id: string; n: string; t: string; o: string; home: boolean; g: number; lg: number; utc: string; fase: string; k: 'p' | 't' | 'j'; pos?: string; ps?: number; st?: string; ms?: number;
+type Row = { xp?: number; id: string; n: string; t: string; o: string; home: boolean; g: number; lg: number; utc: string; fase: string; k: 'p' | 't' | 'j'; pos?: string; ps?: number; st?: string; ms?: number;
   m: string; s: 'o' | 'u'; l: number; p: number; d: number | null; b: string | null; of?: [string, number][]; e: number | null; pj: number; ps1?: number; sq?: number[]; jh?: number[]; ja?: number[];
   hit: [number, number] | null; h5: [number, number] | null; sk?: number; cx?: number; nt: number; gr: string; ref?: 1; cd?: 1; td?: any; at?: string;
   ex?: { p90?: number | null; sa?: number | null; ns?: number; hm?: number | null; nh?: number; aw?: number | null; na?: number; oa?: number | null; op?: number | null; pa?: number | null; np?: number } };
@@ -92,11 +92,11 @@ async function raiox(): Promise<RX | null> {
 
 // ---------- textos ----------
 const MK: Record<string, string> = { SH: 'chutes', SOT: 'chutes ao gol', SH1: 'chutes no 1º tempo', SOT1: 'chutes ao gol no 1º tempo', FC: 'faltas cometidas', FS: 'faltas sofridas', TK: 'desarmes', SV: 'defesas',
-  TSH: 'chutes do time', TSOT: 'chutes ao gol do time', TFC: 'faltas do time', JSH: 'chutes no jogo', JSOT: 'chutes ao gol no jogo', JFC: 'faltas no jogo' };
+  TSH: 'chutes do time', TSOT: 'chutes ao gol do time', TFC: 'faltas do time', JSH: 'chutes no jogo', JSOT: 'chutes ao gol no jogo', JFC: 'faltas no jogo', TYC: 'cartões do time', JYC: 'cartões no jogo' };
 const MKS: Record<string, string> = { SH: 'chutes', SOT: 'no gol', SH1: 'chutes 1ºT', SOT1: 'no gol 1ºT', FC: 'faltas com.', FS: 'faltas sofr.', TK: 'desarmes', SV: 'defesas',
-  TSH: 'chutes time', TSOT: 'no gol time', TFC: 'faltas time', JSH: 'chutes jogo', JSOT: 'no gol jogo', JFC: 'faltas jogo' };
+  TSH: 'chutes time', TSOT: 'no gol time', TFC: 'faltas time', JSH: 'chutes jogo', JSOT: 'no gol jogo', JFC: 'faltas jogo', TYC: 'cartões time', JYC: 'cartões jogo' };
 const MKN: Record<string, string> = { SH: 'Chutes', SOT: 'Chutes ao gol', SH1: 'Chutes no 1º tempo', SOT1: 'Chutes ao gol no 1º tempo', FC: 'Faltas cometidas', FS: 'Faltas sofridas', TK: 'Desarmes', SV: 'Defesas do goleiro',
-  TSH: 'Chutes do time', TSOT: 'Chutes ao gol do time', TFC: 'Faltas do time', JSH: 'Chutes no jogo', JSOT: 'Chutes ao gol no jogo', JFC: 'Faltas no jogo' };
+  TSH: 'Chutes do time', TSOT: 'Chutes ao gol do time', TFC: 'Faltas do time', JSH: 'Chutes no jogo', JSOT: 'Chutes ao gol no jogo', JFC: 'Faltas no jogo', TYC: 'Cartões do time', JYC: 'Cartões no jogo' };
 const MSTAT: Record<string, string> = { SH: 'sh', SOT: 'sot', SH1: 'sh', SOT1: 'sot', FC: 'fc', FS: 'fs', TK: 'tk', SV: 'sv' };
 const LINES: Record<string, number[]> = { SH: [0.5, 1.5, 2.5, 3.5], SOT: [0.5, 1.5, 2.5], SH1: [0.5, 1.5], SOT1: [0.5, 1.5], FC: [0.5, 1.5, 2.5], FS: [0.5, 1.5, 2.5], TK: [0.5, 1.5, 2.5, 3.5], SV: [1.5, 2.5, 3.5, 4.5] };
 const LG: Record<number, [string, string]> = { 39: ['🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'Premier League'], 140: ['🇪🇸', 'La Liga'], 135: ['🇮🇹', 'Serie A'], 78: ['🇩🇪', 'Bundesliga'], 61: ['🇫🇷', 'Ligue 1'], 71: ['🇧🇷', 'Brasileirão'], 2: ['🏆', 'Champions'], 3: ['🟠', 'Europa League'], 848: ['🟢', 'Conference'] };
@@ -106,6 +106,7 @@ const GROUPS: Record<string, { mk: string[]; title: string; ic: string }> = {
   primeiro: { mk: ['SH1', 'SOT1'], title: 'Chutes no 1º tempo', ic: '⏱️' }, chutes1t: { mk: ['SH1'], title: 'Chutes no 1º tempo', ic: '⏱️' }, nogol1t: { mk: ['SOT1'], title: 'Chutes ao gol no 1º tempo', ic: '⏱️' },
   faltas: { mk: ['FC'], title: 'Faltas cometidas', ic: '🧱' }, sofridas: { mk: ['FS'], title: 'Faltas sofridas', ic: '🤕' }, desarmes: { mk: ['TK'], title: 'Desarmes', ic: '🦶' },
   defesas: { mk: ['SV'], title: 'Defesas do goleiro', ic: '🧤' }, times: { mk: ['TSH', 'TSOT', 'TFC'], title: 'Mercados de time', ic: '🏟️' }, totais: { mk: ['JSH', 'JSOT', 'JFC'], title: 'Totais do jogo', ic: '➕' },
+  cartoes: { mk: ['TYC', 'JYC'], title: 'Cartões (em teste)', ic: '🟨' },
 };
 
 const esc = (s: string) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -215,7 +216,7 @@ const evTxt = (r: Row) => r.e == null ? '' : ` · EV <b>${r.e >= 0 ? '+' : ''}${
 // cartão das listas
 function listCard(r: Row, i: number) {
   return `<blockquote>${whoB(r, i)}  <i>${esc(vsTxt(r))} · ${hourBR(r.utc)}</i>
-${r.s === 'u' ? '⬇️ <b>Menos' : '⬆️ <b>Mais'} de ${n1(r.l)}</b> ${MK[r.m] ?? r.m}
+${r.s === 'u' ? '⬇️ <b>Menos' : '⬆️ <b>Mais'} de ${n1(r.l)}</b> ${MK[r.m] ?? r.m}${r.xp ? ' 🧪 <i>em teste</i>' : ''}
 ${GRADE[r.gr] ?? r.gr} · Nota <b>${r.nt}</b>  ${bar(r.p)} <b>${pc(r.p)}</b>
 ${oddTxt(r)}${evTxt(r)}
 ${hitsTxt(r)}
@@ -225,7 +226,7 @@ ${hitsTxt(r)}
 function card(d: Data, r: Row, i?: number, opt: { td?: boolean } = {}) {
   const T = d.mdl.t[String(r.g)];
   const R = T?.ref ? d.refs?.[T.ref] : null;
-  const ref = (r.m === 'FC' || r.m === 'FS' || r.m === 'TFC' || r.m === 'JFC') && T?.ref ? `\n🟨 Árbitro: ${esc(refName(T.ref))}${R ? ` · <b>${n1(R.fpg)}</b> faltas/jogo (liga ${n1(R.lfpg)}) · ${n1(R.cpg)} cartões · ${rigor(R.f)}` : T.rf && Math.abs(T.rf - 1) >= 0.03 ? ` · <b>${pctS(T.rf - 1)}</b> faltas por jogo que a média` : ''}` : '';
+  const ref = (r.m === 'FC' || r.m === 'FS' || r.m === 'TFC' || r.m === 'JFC' || r.m === 'TYC' || r.m === 'JYC') && T?.ref ? `\n🟨 Árbitro: ${esc(refName(T.ref))}${R ? ` · <b>${n1(R.fpg)}</b> faltas/jogo (liga ${n1(R.lfpg)}) · ${n1(R.cpg)} cartões · ${rigor(R.f)}` : T.rf && Math.abs(T.rf - 1) >= 0.03 ? ` · <b>${pctS(T.rf - 1)}</b> faltas por jogo que a média` : ''}` : '';
   const casas = r.of && r.of.length > 1 ? `\n🏠 Casas: ${r.of.map(([h, o]) => `${esc(h)} @${n2(o)}`).join(' · ')}` : '';
   const refl = r.ref ? '\n📏 <i>Linha de referência do modelo: nenhuma casa abriu essa linha ainda</i>' : '';
   const mins = r.k === 'p' && r.ms ? `\n⏱️ ~${r.ms} min quando titular${r.ps1 != null ? ` · Modelo BH como titular <b>${n1(r.ps1)}</b>` : ''}` : '';
@@ -258,7 +259,8 @@ const BTN = (text: string, data: string) => ({ text, callback_data: data.slice(0
 const HOME = [BTN('🏠 Menu', '/menu'), BTN('🔄 Atualizar', 'r:1:/menu')];
 const home = (cmd: string, pg = 1) => [BTN('🏠 Menu', '/menu'), BTN('🔄 Atualizar', `r:${pg}:${cmd}`)];
 function chunk<T>(a: T[], n: number) { const o: T[][] = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; }
-const open = (d: Data) => d.rows.filter(r => Date.parse(r.utc) > Date.now() - 5 * 6e4);
+// cartões em teste (xp) ficam fora das listas gerais (Top, Valor, Seguras, Top 10, múltipla): só em /cartoes e no /under
+const open = (d: Data, xp = false) => d.rows.filter(r => Date.parse(r.utc) > Date.now() - 5 * 6e4 && (xp || !r.xp));
 
 // ---------- Top 10 do Modelo BH ----------
 const MT: Record<string, { mk: string[]; title: string; cmd: string; ic: string }> = {
@@ -392,7 +394,7 @@ ${reg}
 
 // ---------- testes: confere sozinho com os resultados publicados ----------
 // results.json: jogador [min, chutes, no gol, faltas com., faltas sofr., desarmes, defesas]; time e jogo [90, chutes, no gol, faltas]
-const RIDX: Record<string, number> = { SH: 1, SOT: 2, FC: 3, FS: 4, TK: 5, SV: 6, TSH: 1, TSOT: 2, TFC: 3, JSH: 1, JSOT: 2, JFC: 3 };
+const RIDX: Record<string, number> = { SH: 1, SOT: 2, FC: 3, FS: 4, TK: 5, SV: 6, TSH: 1, TSOT: 2, TFC: 3, JSH: 1, JSOT: 2, JFC: 3, TYC: 4, JYC: 4 };
 async function getResults() { return fetch(APP_URL + 'data/results.json?t=' + Math.floor(Date.now() / 300_000)).then(r => r.ok ? r.json() : null).catch(() => null); }
 async function settleTests(rows: any[]) {
   const open = rows.filter(r => !r.settled_at && RIDX[r.mk]);
@@ -1135,7 +1137,7 @@ const ORD = (n: number) => n + 'º';
 const hTx = (h: any) => Array.isArray(h?.[0]) ? h.map((x: any) => x ? `${x[0]}/${x[1]}` : '–').join(' e ') : h ? `${h[0]}/${h[1]}` : '–';
 function tdLines(r: Row) {
   const t = r.td; if (!t) return '';
-  const u = r.s === 'u', st = MSTAT[r.m] ?? { TSH: 'sh', TSOT: 'sot', TFC: 'fc', JSH: 'sh', JSOT: 'sot', JFC: 'fc' }[r.m];
+  const u = r.s === 'u', st = MSTAT[r.m] ?? { TSH: 'sh', TSOT: 'sot', TFC: 'fc', JSH: 'sh', JSOT: 'sot', JFC: 'fc', TYC: 'yc', JYC: 'yc' }[r.m];
   const what = r.k === 'p' ? `a ${POSN[r.pos ?? ''] ?? 'jogadores da posição'}` : r.k === 't' ? 'por jogo' : 'de total por jogo';
   let df = '';
   if (t.both) { const [a, b] = t.df ?? []; if (a && b) df = `🛡️ Os dois times no total: ${ORD(a[1])} de ${a[2]} e ${ORD(b[1])} de ${b[2]} na liga (${n1(a[0])} e ${n1(b[0])} por jogo)`; }
@@ -1263,7 +1265,8 @@ const HELP = `<b>📖 COMANDOS</b>
 <b>Melhores do dia</b>
 /top · /top 20 · todos os mercados
 /valor · odd de casa com EV de 3% a 15%
-/under · MENOS de time e jogo (chutes, no gol, faltas), do maior EV para o menor; /under valor = só EV 3%+
+/under · MENOS de time e jogo (chutes, no gol, faltas, cartões), do maior EV para o menor; /under valor = só EV 3%+
+/cartoes · cartões do time e do jogo 🧪 EM TESTE (só papel: sem alerta e sem stake)
 /seguras · chance de 65% ou mais
 
 <b>Por mercado</b> <i>(some um número: /chutes 15)</i>
@@ -1315,7 +1318,7 @@ const MENU = { inline_keyboard: [
   [BTN('🎯 Chutes', '/chutes'), BTN('🥅 No gol', '/nogol'), BTN('⏱️ 1º tempo', '/primeiro')],
   [BTN('🧱 Faltas', '/faltas'), BTN('🤕 Sofridas', '/sofridas'), BTN('🦶 Desarmes', '/desarmes')],
   [BTN('🧤 Defesas', '/defesas'), BTN('🏟️ Times', '/times'), BTN('➕ Totais', '/totais')],
-  [BTN('⬇️ Under (times e jogo)', '/under')],
+  [BTN('⬇️ Under (times e jogo)', '/under'), BTN('🟨 Cartões 🧪', '/cartoes')],
   [BTN('🗓️ Jogos', '/jogos'), BTN('🔎 Raio-X', '/raiox'), BTN('🚑 Desfalques', '/desfalques')],
   [BTN('🎯 Top 10 Chutes', '/topchutes'), BTN('🧱 Top 10 Faltas', '/topfaltas'), BTN('📋 Resumo', '/resumo')],
   [BTN('🕵️ Caçador', '/cacador'), BTN('🔥 Sequências', '/sequencias'), BTN('🟨 Árbitros', '/arbitros')],
@@ -1383,7 +1386,7 @@ async function answer(text: string, chatId: number, page = 1): Promise<Out> {
   // ⬇️ UNDER (05/12): todas as linhas de MENOS de time e jogo que as casas abriram (chutes, no gol e faltas; do time A, do time B
   // e total do jogo). Uma por time/jogo e mercado (a de melhor EV), do maior EV para o menor; respeita a odd mínima do chat.
   if (cmd === 'under' || cmd === 'menos') {
-    const MU = new Set(['TSH', 'TSOT', 'TFC', 'JSH', 'JSOT', 'JFC']), so = norm(rest[0] ?? '');
+    const MU = new Set(['TSH', 'TSOT', 'TFC', 'JSH', 'JSOT', 'JFC', 'TYC', 'JYC']), so = norm(rest[0] ?? '');
     const pick = new Map<string, Row>();
     for (const r of d.rowsU ?? []) {
       if (!MU.has(r.m) || !r.d || r.e == null || Date.parse(r.utc) <= Date.now() - 5 * 6e4 || !inRange(r)) continue;
@@ -1397,7 +1400,7 @@ async function answer(text: string, chatId: number, page = 1): Promise<Out> {
     return out;
   }
   if (cmd === 'seguras') return list(d, open(d).filter(r => r.p >= .65 && r.p <= .92 && r.st !== 'duvida' && r.st !== 'banco' && inRange(r) && (r.gr === 'A+' || r.gr === 'A')).sort((a, b) => (+!!b.d - +!!a.d) || b.p - a.p), '🛡️ MAIS SEGURAS (CHANCE ≥ 65%)', clampN(rest[0]), raw, page, true, '', RANGE_TXT);
-  if (GROUPS[cmd]) { const g = GROUPS[cmd]; return list(d, open(d).filter(r => g.mk.includes(r.m) && inRange(r)), `${g.ic} ${g.title.toUpperCase()}`, clampN(rest[0]), raw, page, g.mk.length === 1, '', RANGE_TXT); }
+  if (GROUPS[cmd]) { const g = GROUPS[cmd]; return list(d, open(d, cmd === 'cartoes').filter(r => g.mk.includes(r.m) && inRange(r)), `${g.ic} ${g.title.toUpperCase()}`, clampN(rest[0]), raw, page, g.mk.length === 1, '', RANGE_TXT); }
   if (cmd === 'jogo') {
     const q = norm(arg);
     const pickKb = { inline_keyboard: [...d.games.map(g => [BTN(`${hourBR(g.utc)} ${LG[g.lg]?.[0] ?? ''} ${g.h} x ${g.a}`, `/jogo ${g.id}`)]), HOME] };
@@ -1593,7 +1596,7 @@ Deno.serve(async (req: Request) => {
     const self = `${Deno.env.get('SUPABASE_URL')}/functions/v1/telegram-bot`;
     const hook = await TG('setWebhook', { url: self, secret_token: SECRET, allowed_updates: ['message', 'callback_query'] });
     const cmds = await TG('setMyCommands', { commands: [
-      ['top', 'Melhores do dia (ex.: /top 20)'], ['valor', 'Valor com odd de casa'], ['under', 'Under de times e jogo (chutes, no gol, faltas)'], ['seguras', 'Chance de 65% ou mais'], ['chutes', 'Chutes'], ['nogol', 'Chutes ao gol'], ['primeiro', 'Chutes no 1º tempo'],
+      ['top', 'Melhores do dia (ex.: /top 20)'], ['valor', 'Valor com odd de casa'], ['under', 'Under de times e jogo (chutes, no gol, faltas, cartões)'], ['cartoes', 'Cartões do time e do jogo (em teste)'], ['seguras', 'Chance de 65% ou mais'], ['chutes', 'Chutes'], ['nogol', 'Chutes ao gol'], ['primeiro', 'Chutes no 1º tempo'],
       ['faltas', 'Faltas cometidas'], ['sofridas', 'Faltas sofridas'], ['desarmes', 'Desarmes'], ['defesas', 'Defesas do goleiro'], ['times', 'Mercados de time'], ['totais', 'Totais do jogo'],
       ['jogo', 'Linhas de um jogo'], ['jogador', 'Linhas de um jogador'], ['cacador', 'Caçador de props (filtros)'], ['tendencia', 'Método Tendência'], ['sequencias', 'Sequências de 5+ jogos'], ['arbitros', 'Árbitros do dia'], ['raiox', 'Raio-X do jogo'], ['multipla', 'Múltipla (ex.: /multipla 3)'], ['jogos', 'Jogos de hoje'], ['desfalques', 'Desfalques'], ['resumo', 'Resumo da rodada'],
       ['cards', 'Melhores do dia em imagem'], ['pdf', 'PDF do dia'], ['modelo', 'Modelo BH: chance de qualquer linha'], ['testes', 'Testes do Modelo BH'], ['topchutes', 'Top 10 do modelo em chutes'], ['topfaltas', 'Top 10 em faltas e desarmes'],

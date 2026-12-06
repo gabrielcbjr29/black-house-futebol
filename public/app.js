@@ -41,7 +41,7 @@ function card(r, i) {
   return `<button class="card" data-i="${i}">
     <div class="who"><span class="kit">${avatarSVG(r, D, 30)}</span><b>${who}</b><span class="grade ${g}">${r.gr} · ${r.nt}</span></div>
     <div class="meta">${LG[r.lg]?.[0] ?? ''} ${r.k === 'p' ? esc(r.t) + ' x ' + esc(r.o) : r.k === 't' ? 'x ' + esc(r.o) : 'jogo'} · ${hour(r.utc)}${st ? ` · <span class="chip ${st[0]}">${st[1]}${r.st === 'provavel' ? ' ' + pc(r.ps) : ''}</span>` : ''}${r.fase === 'escalacao' ? ' · escalação ✓' : ''}</div>
-    <div class="bet"><span class="ln">MAIS DE ${n1(r.l)} <small>${esc(MARKETS[r.m].lb.toLowerCase())}</small></span>${odd}</div>
+    <div class="bet"><span class="ln">MAIS DE ${n1(r.l)} <small>${esc(MARKETS[r.m].lb.toLowerCase())}${MARKETS[r.m].xp ? ' 🧪 teste' : ''}</small></span>${odd}</div>
     <div class="nums"><span>Chance <b>${pc(r.p)}</b></span>${r.e != null ? `<span>EV <b class="${r.e >= 0 ? 'pos' : 'neg'}">${pct(r.e)}</b></span>` : ''}<span>Projeção <b>${n1(Math.round(r.pj * 10) / 10)}</b></span>${r.hit ? `<span>${r.hit[0]}/${r.hit[1]} na linha</span>` : ''}${r.sk >= 3 ? `<span class="chip hot">🔥 ${r.sk} seguidos</span>` : ''}</div>
     ${spark(r)}
   </button>`;

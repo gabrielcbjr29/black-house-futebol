@@ -113,6 +113,31 @@ export function buildBotData(slate, lines = new Map(), { houses = [] } = {}) {
       push(base, jmk, probAt, house ?? (ref ? [{ line: ref.l, offers: [] }] : []), extra);
       if (houseU) push(base, jmk, probAt, houseU, extra, 'u');
     }
+    // cartões (experimental, 05/12): faltas previstas × cartões por falta; xp = 1 marca a linha como teste
+    if (T.cards) {
+      const cl = side => (T.cl?.[side] ?? []);
+      for (const side of ['h', 'a']) {
+        const team = side === 'h' ? g.home : g.away, opp = side === 'h' ? g.away : g.home;
+        const mu = T.cards[side] * facOf('TYC', g.lg), probAt = l => calP('TYC', nbOver(mu, MARKETS.TYC.k, l));
+        const v20 = cl(side).map(x => x[0]), vals = v20.slice(0, 10);
+        const id = `t${team.id}-${gid}`, house = idx.get(`${gid}|${id}|TYC`), houseU = idx.get(`${gid}|${id}|TYC|u`);
+        const ref = house ? null : refLine(probAt, teamLines(mu));
+        const extra = { ctx: 1, cert: 1, vals, td: (l, u) => tdOf(v20, [], l, u, null) };
+        const base = { id, n: team.name, t: team.name, o: opp.name, home: side === 'h', g: g.id, lg: g.lg, utc: g.utc, fase: g.fase, k: 't', pj: r3(mu), sq: vals,
+          ex: { oa: avgOf(cl(side === 'h' ? 'a' : 'h').slice(0, 10).map(x => x[1])), sa: avgOf(vals) }, xp: 1 };
+        push(base, 'TYC', probAt, house ?? (ref ? [{ line: ref.l, offers: [] }] : []), extra);
+        if (houseU) push(base, 'TYC', probAt, houseU, extra, 'u');
+      }
+      const mu = (T.cards.h + T.cards.a) * facOf('JYC', g.lg), probAt = l => calP('JYC', nbOver(mu, MARKETS.JYC.k, l));
+      const th = cl('h').map(x => x[0] + x[1]), ta = cl('a').map(x => x[0] + x[1]);
+      const id = `j${gid}`, house = idx.get(`${gid}|${id}|JYC`), houseU = idx.get(`${gid}|${id}|JYC|u`);
+      const ref = house ? null : refLine(probAt, teamLines(mu));
+      const extra = { ctx: 1, cert: 1, vals: [...th.slice(0, 5), ...ta.slice(0, 5)],
+        td: (l, u) => { const a = tdOf(th, [], l, u, null), b = tdOf(ta, [], l, u, null); return { l5: [a.l5, b.l5], l10: [a.l10, b.l10], l20: [a.l20, b.l20], vs: a.vs, df: [null, null], both: 1 }; } };
+      const base = { id, n: `${g.home.name} x ${g.away.name}`, t: g.home.name, o: g.away.name, home: true, g: g.id, lg: g.lg, utc: g.utc, fase: g.fase, k: 'j', pj: r3(mu), jh: th.slice(0, 10), ja: ta.slice(0, 10), xp: 1 };
+      push(base, 'JYC', probAt, house ?? (ref ? [{ line: ref.l, offers: [] }] : []), extra);
+      if (houseU) push(base, 'JYC', probAt, houseU, extra, 'u');
+    }
   }
   rows.sort((a, b) => (b.nt - a.nt) || ((b.e ?? -1) - (a.e ?? -1)));
   // modelo compacto para o /modelo do bot (chance em qualquer linha) e sequência como titular de cada estatística

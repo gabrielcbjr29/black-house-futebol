@@ -94,6 +94,15 @@ linhas que as casas já abriram (os leitores leem as próximas 48 h) e Raio-X. F
 Site: botão Hoje | Amanhã (`?dia=amanha`). Bot: `/amanha` liga o modo amanhã no chat (bot_config `DIA_<chat>`), `/hojemodo` volta;
 todos os comandos de lista passam a ler `amanha/bot.json`. Custa 2 pedidos a mais da API-Football por coleta.
 
+## Under e cartões (05/12/2026)
+- Bot: `/under` (botão ⬇️ Under) lista o MENOS de time e jogo (chutes, no gol, faltas, cartões), uma linha por time/jogo e mercado
+  (a de melhor EV); `/under valor` = só EV 3%+.
+- Cartões **em teste** (TYC time, JYC jogo; `xp: 1` nas linhas, `MARKETS.*.xp`): amarelos = soma dos amarelos dos jogadores.
+  Modelo = faltas previstas × cartões por falta da liga × fator do time × fator do árbitro (`cardProfiles`, KC/KR 40). Walk-forward
+  de 3.323 jogos: +1,4% (time) e +1,5% (jogo) de log loss contra a média da liga; sem as faltas não ganhava. Ficam fora das listas
+  gerais e de todas as estratégias com histórico; só `/cartoes`, `/under` e as estratégias de teste `x-tyc`/`x-jyc` (`alert: 'nunca'`:
+  papel sem alerta e sem stake). Leitores: 99play 139 (jogo) / 140-141 (time), Finta "Bookings". Resultado em results.json (índice 4).
+
 ## Pendências conhecidas
 - 99play: desde 28/11 lida pelo leitor 99play do projeto da NBA (Tampermonkey `leitor99.user.js` 1.4, no Chrome do usuário, de 30 em 30 min),
   que manda para `linhas` com o token da NBA (conferido em `c99-ingest/leitor99.user.js`, sem guardar o token aqui). A tarefa agendada

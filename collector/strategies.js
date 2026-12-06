@@ -25,6 +25,13 @@ export const STRATEGIES = MKT.map(mk => {
   };
 });
 
+// cartões (05/12/2026): em TESTE. Só papel (alert: 'nunca' = sem alerta nem stake), para medir antes de confiar.
+// Mesma regra das de time e jogo: só MAIS, odd de casa 1,40–3,50, EV ≥ 0, chance 55–85%.
+export const TESTES = ['TYC', 'JYC'].map(mk => ({
+  id: (mk === 'TYC' ? 'x-tyc' : 'x-jyc'), name: MARKETS[mk].lb + ' (teste)', markets: [mk], max: 5, group: 'teste', alert: 'nunca',
+  descr: `EM TESTE, sem alerta: as 5 melhores entradas de ${MARKETS[mk].lb.toLowerCase()} (só MAIS), odd de casa entre 1,40 e 3,50, EV positivo e chance de 55% a 85%. Modelo: faltas previstas × cartões por falta (liga, time e árbitro). Conta só amarelos.`,
+  test: r => !!r.d && r.m === mk && band(r) && priced(r),
+}));
 const strongGrade = r => r.gr === 'A+' || r.gr === 'A';
 const fresh = r => !r.utc || Date.parse(r.utc) > Date.now() - 5 * 6e4;
 
@@ -92,7 +99,9 @@ const toPick = (S, r) => ({ strategy_id: S.id, pid: r.id, name: r.n, team: r.t, 
 export function pickStrategies(bot) {
   // só as ligas das estratégias (Europa e Conference ficam de fora; ver STRAT_LEAGUES)
   const inScope = r => r.lg == null || STRAT_LEAGUES.has(+r.lg);
-  bot = { ...bot, rows: (bot.rows ?? []).filter(inScope), rowsU: (bot.rowsU ?? []).filter(inScope) };
+  // cartões em teste (xp) ficam fora de todas as estratégias com histórico: só as TESTES as veem (regra: não mudar estratégia com histórico)
+  const xpRows = (bot.rows ?? []).filter(r => inScope(r) && r.xp);
+  bot = { ...bot, rows: (bot.rows ?? []).filter(r => inScope(r) && !r.xp), rowsU: (bot.rowsU ?? []).filter(r => inScope(r) && !r.xp) };
   const out = [];
   for (const S of STRATEGIES) {
     const rows = bot.rows.filter(r => { try { return S.test(r); } catch { return false; } })
@@ -116,5 +125,10 @@ export function pickStrategies(bot) {
   }
   // Tendência: lista própria, independente das outras (pode repetir alvo e pegar o lado que o modelo não escolheu)
   for (const r of pickTendencia(bot)) out.push(toPick(TEND, r));
-  return { date: bot.date, gen: bot.gen, strategies: [...STRATEGIES.map(({ test, ...s }) => ({ ...s, group: 'modelo' })), ...EXTRA.map(({ pick, ...s }) => s), TEND], picks: out };
+  for (const S of TESTES) {
+    const rows = xpRows.filter(r => { try { return S.test(r); } catch { return false; } }).sort((a, b) => (b.nt - a.nt) || ((edgeOf(b) ?? -1) - (edgeOf(a) ?? -1)));
+    const seen = new Set(); let k = 0;
+    for (const r of rows) { const key = r.id + '|' + r.m; if (seen.has(key)) continue; seen.add(key); out.push(toPick(S, r)); if (++k >= S.max) break; }
+  }
+  return { date: bot.date, gen: bot.gen, strategies: [...STRATEGIES.map(({ test, ...s }) => ({ ...s, group: 'modelo' })), ...EXTRA.map(({ pick, ...s }) => s), TEND, ...TESTES.map(({ test, ...s }) => s)], picks: out };
 }
