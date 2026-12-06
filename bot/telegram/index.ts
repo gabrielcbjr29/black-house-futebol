@@ -1263,6 +1263,7 @@ const HELP = `<b>📖 COMANDOS</b>
 <b>Melhores do dia</b>
 /top · /top 20 · todos os mercados
 /valor · odd de casa com EV de 3% a 15%
+/under · MENOS de time e jogo (chutes, no gol, faltas), do maior EV para o menor; /under valor = só EV 3%+
 /seguras · chance de 65% ou mais
 
 <b>Por mercado</b> <i>(some um número: /chutes 15)</i>
@@ -1314,6 +1315,7 @@ const MENU = { inline_keyboard: [
   [BTN('🎯 Chutes', '/chutes'), BTN('🥅 No gol', '/nogol'), BTN('⏱️ 1º tempo', '/primeiro')],
   [BTN('🧱 Faltas', '/faltas'), BTN('🤕 Sofridas', '/sofridas'), BTN('🦶 Desarmes', '/desarmes')],
   [BTN('🧤 Defesas', '/defesas'), BTN('🏟️ Times', '/times'), BTN('➕ Totais', '/totais')],
+  [BTN('⬇️ Under (times e jogo)', '/under')],
   [BTN('🗓️ Jogos', '/jogos'), BTN('🔎 Raio-X', '/raiox'), BTN('🚑 Desfalques', '/desfalques')],
   [BTN('🎯 Top 10 Chutes', '/topchutes'), BTN('🧱 Top 10 Faltas', '/topfaltas'), BTN('📋 Resumo', '/resumo')],
   [BTN('🕵️ Caçador', '/cacador'), BTN('🔥 Sequências', '/sequencias'), BTN('🟨 Árbitros', '/arbitros')],
@@ -1327,7 +1329,7 @@ const KBMAP: Record<string, string> = { '🔥 Hoje': '/hoje', '🧠 Modelo BH': 
 const HUB = { inline_keyboard: [[BTN('🔥 Hoje', '/hoje'), BTN('🧠 Modelo BH', '/modelobh')], [BTN('💼 Banca e ROI', '/banca'), BTN('☀️ Resultado de ontem', '/ontem')], [BTN('☰ Todos os mercados', '/menu')], [{ text: '📱 Abrir o app completo', url: APP_URL }]] };
 const HOJE = { inline_keyboard: [
   [BTN('🔥 Top do dia', '/top'), BTN('💰 Valor', '/valor'), BTN('🛡️ Seguras', '/seguras')],
-  [BTN('🎯 Top 10 Chutes', '/topchutes'), BTN('🧱 Top 10 Faltas', '/topfaltas')],
+  [BTN('🎯 Top 10 Chutes', '/topchutes'), BTN('🧱 Top 10 Faltas', '/topfaltas'), BTN('⬇️ Under', '/under')],
   [BTN('🗓️ Jogos', '/jogos'), BTN('🔎 Raio-X', '/raiox'), BTN('🚑 Desfalques', '/desfalques')],
   [BTN('🕵️ Caçador', '/cacador'), BTN('🔥 Sequências', '/sequencias'), BTN('🟨 Árbitros', '/arbitros')],
   [BTN('📈 Tendência', '/tendencia'), BTN('🧪 Placar', '/estrategias'), BTN('📄 PDF', '/pdf')],
@@ -1378,6 +1380,22 @@ async function answer(text: string, chatId: number, page = 1): Promise<Out> {
   if (cmd === 'topchutes' || cmd === 'topfaltas') { const k = cmd === 'topfaltas' ? 'faltas' : 'chutes'; const T = MT[k]; return list(d, tops(d, 10, om)[k], `${T.ic} TOP 10 MODELO BH · ${T.title}`, 10, raw, page, true, 'O Modelo BH ainda não rodou para os jogos de hoje, ou não há titulares prováveis com linha boa.', (d.rows.some(r => r.d) ? ' · melhor casa' : ' · linha de referência') + (om > ODD_MIN ? ` · odd ${n2(om)}+` : '')); }
   if (cmd === 'top') { const n = clampN(rest[0]); return list(d, open(d).filter(inRange), `🔥 TOP ${n} DO DIA`, n, raw, page, true, '', RANGE_TXT); }
   if (cmd === 'valor') return list(d, open(d).filter(r => r.d && r.e != null && r.e >= .03 && inRange(r)).sort((a, b) => (b.e! - a.e!)), '💰 VALOR COM ODD DE CASA', clampN(rest[0]), raw, page, true, '⏳ As odds entram quando as casas abrem as linhas e o leitor manda a foto. Tente mais perto dos jogos ou veja o Top do dia.', RANGE_TXT);
+  // ⬇️ UNDER (05/12): todas as linhas de MENOS de time e jogo que as casas abriram (chutes, no gol e faltas; do time A, do time B
+  // e total do jogo). Uma por time/jogo e mercado (a de melhor EV), do maior EV para o menor; respeita a odd mínima do chat.
+  if (cmd === 'under' || cmd === 'menos') {
+    const MU = new Set(['TSH', 'TSOT', 'TFC', 'JSH', 'JSOT', 'JFC']), so = norm(rest[0] ?? '');
+    const pick = new Map<string, Row>();
+    for (const r of d.rowsU ?? []) {
+      if (!MU.has(r.m) || !r.d || r.e == null || Date.parse(r.utc) <= Date.now() - 5 * 6e4 || !inRange(r)) continue;
+      if (so === 'valor' && r.e < .03) continue;
+      const k = `${r.g}|${r.k}|${r.n}|${r.m}`, b = pick.get(k); if (!b || r.e > (b.e ?? -9)) pick.set(k, r);
+    }
+    const rows = [...pick.values()].sort((a, b) => (b.e! - a.e!));
+    const out = list(d, rows, '⬇️ UNDER · TIMES E JOGO' + (so === 'valor' ? ' (EV 3%+)' : ''), 40, raw, page, false,
+      '⏳ O MENOS só aparece quando a casa abre a linha (a 99play abre chutes e no gol de time e jogo; faltas, só nas ligas europeias).', RANGE_TXT + ' · uma linha por mercado, a de melhor EV');
+    (out.kb as { inline_keyboard: unknown[] } | undefined)?.inline_keyboard?.unshift([BTN(so === 'valor' ? '⬇️ Todos os under' : '💰 Só com EV 3%+', so === 'valor' ? '/under' : '/under valor')]);
+    return out;
+  }
   if (cmd === 'seguras') return list(d, open(d).filter(r => r.p >= .65 && r.p <= .92 && r.st !== 'duvida' && r.st !== 'banco' && inRange(r) && (r.gr === 'A+' || r.gr === 'A')).sort((a, b) => (+!!b.d - +!!a.d) || b.p - a.p), '🛡️ MAIS SEGURAS (CHANCE ≥ 65%)', clampN(rest[0]), raw, page, true, '', RANGE_TXT);
   if (GROUPS[cmd]) { const g = GROUPS[cmd]; return list(d, open(d).filter(r => g.mk.includes(r.m) && inRange(r)), `${g.ic} ${g.title.toUpperCase()}`, clampN(rest[0]), raw, page, g.mk.length === 1, '', RANGE_TXT); }
   if (cmd === 'jogo') {
@@ -1575,7 +1593,7 @@ Deno.serve(async (req: Request) => {
     const self = `${Deno.env.get('SUPABASE_URL')}/functions/v1/telegram-bot`;
     const hook = await TG('setWebhook', { url: self, secret_token: SECRET, allowed_updates: ['message', 'callback_query'] });
     const cmds = await TG('setMyCommands', { commands: [
-      ['top', 'Melhores do dia (ex.: /top 20)'], ['valor', 'Valor com odd de casa'], ['seguras', 'Chance de 65% ou mais'], ['chutes', 'Chutes'], ['nogol', 'Chutes ao gol'], ['primeiro', 'Chutes no 1º tempo'],
+      ['top', 'Melhores do dia (ex.: /top 20)'], ['valor', 'Valor com odd de casa'], ['under', 'Under de times e jogo (chutes, no gol, faltas)'], ['seguras', 'Chance de 65% ou mais'], ['chutes', 'Chutes'], ['nogol', 'Chutes ao gol'], ['primeiro', 'Chutes no 1º tempo'],
       ['faltas', 'Faltas cometidas'], ['sofridas', 'Faltas sofridas'], ['desarmes', 'Desarmes'], ['defesas', 'Defesas do goleiro'], ['times', 'Mercados de time'], ['totais', 'Totais do jogo'],
       ['jogo', 'Linhas de um jogo'], ['jogador', 'Linhas de um jogador'], ['cacador', 'Caçador de props (filtros)'], ['tendencia', 'Método Tendência'], ['sequencias', 'Sequências de 5+ jogos'], ['arbitros', 'Árbitros do dia'], ['raiox', 'Raio-X do jogo'], ['multipla', 'Múltipla (ex.: /multipla 3)'], ['jogos', 'Jogos de hoje'], ['desfalques', 'Desfalques'], ['resumo', 'Resumo da rodada'],
       ['cards', 'Melhores do dia em imagem'], ['pdf', 'PDF do dia'], ['modelo', 'Modelo BH: chance de qualquer linha'], ['testes', 'Testes do Modelo BH'], ['topchutes', 'Top 10 do modelo em chutes'], ['topfaltas', 'Top 10 em faltas e desarmes'],
