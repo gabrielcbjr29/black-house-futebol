@@ -10,6 +10,7 @@ Props de futebol com modelo próprio (Modelo BH), copiando a arquitetura do Blac
 - Ligas: PL, La Liga, Serie A, Bundesliga, Ligue 1, Brasileirão, Champions, Europa League e Conference League (`config/leagues.js`).
   As três copas (`cup: true`, `CUP_IDS`) não definem a liga do time nem o ranking de defesa. As estratégias em papel só
   usam as 7 ligas originais (`STRAT_LEAGUES`); Europa e Conference entram no app, bot e Raio-X, e nas estratégias só com versão nova.
+- Aba Times por mercado (10/12/2026, pedido do dono): `/times` no bot é um menu (finalizações TSH, chutes ao gol TSOT, desarmes TTK, impedimentos TOFF, faltas TFC, cartões TYC, escanteios TCOR). Desarmes = soma dos jogadores; escanteios e impedimentos da estatística do time (`extraProfiles`/`extraMu` em `collector/profiles.js`; walk-forward 60 dias contra a média da liga: desarmes +6,1%, escanteios +2,7% de log loss). Impedimentos: o histórico guarda o 7º número desde 10/12 e `collector/backfill-off.js` (passo do pipeline) reconsulta os jogos antigos, 80 por execução e só com 2.500 de folga na cota; cada liga entra com 30 jogos com o dado. TTK/TCOR/TOFF são informação (`xp`): fora das listas gerais e das estratégias.
 - Fábrica de estratégias: papel → ROI/CLV → stake. Só sai do papel com 50+ entradas, ROI+ e CLV+; revisão com 150–200.
 - Valuestats (valuestats.com) é a **referência de funcionalidades** do usuário. Os termos dele proíbem copiar e
   redistribuir o conteúdo e o robots.txt bloqueia /api/, então **não raspe nem use dados do Valuestats**: as ideias
