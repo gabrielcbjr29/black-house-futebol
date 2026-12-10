@@ -92,11 +92,11 @@ async function raiox(): Promise<RX | null> {
 
 // ---------- textos ----------
 const MK: Record<string, string> = { SH: 'chutes', SOT: 'chutes ao gol', SH1: 'chutes no 1º tempo', SOT1: 'chutes ao gol no 1º tempo', FC: 'faltas cometidas', FS: 'faltas sofridas', TK: 'desarmes', SV: 'defesas',
-  TSH: 'chutes do time', TSOT: 'chutes ao gol do time', TFC: 'faltas do time', JSH: 'chutes no jogo', JSOT: 'chutes ao gol no jogo', JFC: 'faltas no jogo', TYC: 'cartões do time', JYC: 'cartões no jogo' };
+  TSH: 'chutes do time', TSOT: 'chutes ao gol do time', TFC: 'faltas do time', JSH: 'chutes no jogo', JSOT: 'chutes ao gol no jogo', JFC: 'faltas no jogo', TYC: 'cartões do time', JYC: 'cartões no jogo', TTK: 'desarmes do time', TCOR: 'escanteios do time', TOFF: 'impedimentos do time' };
 const MKS: Record<string, string> = { SH: 'chutes', SOT: 'no gol', SH1: 'chutes 1ºT', SOT1: 'no gol 1ºT', FC: 'faltas com.', FS: 'faltas sofr.', TK: 'desarmes', SV: 'defesas',
-  TSH: 'chutes time', TSOT: 'no gol time', TFC: 'faltas time', JSH: 'chutes jogo', JSOT: 'no gol jogo', JFC: 'faltas jogo', TYC: 'cartões time', JYC: 'cartões jogo' };
+  TSH: 'chutes time', TSOT: 'no gol time', TFC: 'faltas time', JSH: 'chutes jogo', JSOT: 'no gol jogo', JFC: 'faltas jogo', TYC: 'cartões time', JYC: 'cartões jogo', TTK: 'desarmes time', TCOR: 'escanteios time', TOFF: 'impedimentos time' };
 const MKN: Record<string, string> = { SH: 'Chutes', SOT: 'Chutes ao gol', SH1: 'Chutes no 1º tempo', SOT1: 'Chutes ao gol no 1º tempo', FC: 'Faltas cometidas', FS: 'Faltas sofridas', TK: 'Desarmes', SV: 'Defesas do goleiro',
-  TSH: 'Chutes do time', TSOT: 'Chutes ao gol do time', TFC: 'Faltas do time', JSH: 'Chutes no jogo', JSOT: 'Chutes ao gol no jogo', JFC: 'Faltas no jogo', TYC: 'Cartões do time', JYC: 'Cartões no jogo' };
+  TSH: 'Chutes do time', TSOT: 'Chutes ao gol do time', TFC: 'Faltas do time', JSH: 'Chutes no jogo', JSOT: 'Chutes ao gol no jogo', JFC: 'Faltas no jogo', TYC: 'Cartões do time', JYC: 'Cartões no jogo', TTK: 'Desarmes do time', TCOR: 'Escanteios do time', TOFF: 'Impedimentos do time' };
 const MSTAT: Record<string, string> = { SH: 'sh', SOT: 'sot', SH1: 'sh', SOT1: 'sot', FC: 'fc', FS: 'fs', TK: 'tk', SV: 'sv' };
 const LINES: Record<string, number[]> = { SH: [0.5, 1.5, 2.5, 3.5], SOT: [0.5, 1.5, 2.5], SH1: [0.5, 1.5], SOT1: [0.5, 1.5], FC: [0.5, 1.5, 2.5], FS: [0.5, 1.5, 2.5], TK: [0.5, 1.5, 2.5, 3.5], SV: [1.5, 2.5, 3.5, 4.5] };
 const LG: Record<number, [string, string]> = { 39: ['🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'Premier League'], 140: ['🇪🇸', 'La Liga'], 135: ['🇮🇹', 'Serie A'], 78: ['🇩🇪', 'Bundesliga'], 61: ['🇫🇷', 'Ligue 1'], 71: ['🇧🇷', 'Brasileirão'], 2: ['🏆', 'Champions'], 3: ['🟠', 'Europa League'], 848: ['🟢', 'Conference'] };
@@ -1132,12 +1132,34 @@ function arbitrosCmd(d: Data, page = 1, X: RX | null = null): Out {
 ` + FOOT, kb: { inline_keyboard: [...(nav.length ? [nav] : []), [BTN('🧱 Faltas', '/faltas'), BTN('🤕 Sofridas', '/sofridas'), BTN('➕ Totais', '/totais')], home('/arbitros', pg)] } };
 }
 
-// ---------- 📈 Tendência: lista à parte (sequência + confronto + defesa + odd, sem depender do modelo) ----------
+// ---------- 🏟️ Times por mercado (10/12, pedido do dono): finalizações, chutes ao gol, desarmes, impedimentos, faltas, cartões, escanteios ----------
+// desarmes, escanteios e impedimentos (e os cartões) são informação (xp): ficam fora das listas gerais e das estratégias.
+const TIMES_MK: [string, string, string, string, string[]][] = [
+  ['finalizacoes', 'TSH', '🎯', 'Finalizações', ['chutes', 'finalizacao', 'chute']], ['nogol', 'TSOT', '🥅', 'Chutes ao gol', ['gol', 'chutesaogol', 'aogol']],
+  ['desarmes', 'TTK', '🦶', 'Desarmes', ['desarme']], ['impedimentos', 'TOFF', '🚩', 'Impedimentos', ['impedimento', 'off']],
+  ['faltas', 'TFC', '🧱', 'Faltas', ['falta']], ['cartoes', 'TYC', '🟨', 'Cartões', ['cartao', 'amarelos']], ['escanteios', 'TCOR', '⛳', 'Escanteios', ['escanteio', 'cantos']],
+];
+function timesCmd(d: Data, rest: string[], page: number, inRange: (r: Row) => boolean, rangeTx: string): Out {
+  const q = norm(rest[0] ?? '').replace(/ /g, ''), M = TIMES_MK.find(x => x[0] === q || x[4].includes(q));
+  const rowsOf = (mk: string) => open(d, true).filter(r => r.m === mk && r.k === 't' && inRange(r));
+  const kbMk = () => { const b = TIMES_MK.map(([k, mk, ic, lb]) => BTN(`${ic} ${lb}`, `/times ${k}`)), out: unknown[][] = []; for (let i = 0; i < b.length; i += 2) out.push(b.slice(i, i + 2)); return out; };
+  if (!M) {
+    const lin = TIMES_MK.map(([, mk, ic, lb]) => { const n = new Set(rowsOf(mk).map(r => r.id)).size; return `${ic} <b>${lb}</b> · ${n ? `${n} time${n > 1 ? 's' : ''}` : '–'}`; }).join('\n');
+    return { text: header(d, '🏟️ MERCADOS DE TIME') + `\nEscolha o mercado:\n<blockquote>${lin}</blockquote>\n<i>Desarmes, escanteios, impedimentos e cartões são só informação (fora do Top, das listas gerais e das estratégias). Sem linha de casa, aparece a linha de referência do modelo.</i>\n` + FOOT,
+      kb: { inline_keyboard: [...kbMk(), [BTN('➕ Totais do jogo', '/totais'), BTN('🔥 Sequências', '/sequencias times')], HOME] } };
+  }
+  const [k, mk, ic, lb] = M, xp = !['TSH', 'TSOT', 'TFC'].includes(mk);
+  const vazio = mk === 'TOFF' ? '🚩 Impedimentos: o histórico ainda está sendo completado (a API não guardava esse número antes de 10/12). Entram quando cada liga tiver 30 jogos com o dado.'
+    : `Nenhum time com ${lb.toLowerCase()} hoje dentro da odd mínima.`;
+  const out = list(d, rowsOf(mk), `${ic} ${lb.toUpperCase()} DO TIME`, clampN(rest[1]), `/times ${k}`, page, true, vazio, rangeTx + (xp ? ' · 🧪 informação' : ''));
+  const kb = (out.kb as { inline_keyboard: unknown[] } | undefined)?.inline_keyboard; if (kb) kb.unshift([BTN('🏟️ Outros mercados de time', '/times')]);
+  return out;
+}// ---------- 📈 Tendência: lista à parte (sequência + confronto + defesa + odd, sem depender do modelo) ----------
 const ORD = (n: number) => n + 'º';
 const hTx = (h: any) => Array.isArray(h?.[0]) ? h.map((x: any) => x ? `${x[0]}/${x[1]}` : '–').join(' e ') : h ? `${h[0]}/${h[1]}` : '–';
 function tdLines(r: Row) {
   const t = r.td; if (!t) return '';
-  const u = r.s === 'u', st = MSTAT[r.m] ?? { TSH: 'sh', TSOT: 'sot', TFC: 'fc', JSH: 'sh', JSOT: 'sot', JFC: 'fc', TYC: 'yc', JYC: 'yc' }[r.m];
+  const u = r.s === 'u', st = MSTAT[r.m] ?? { TSH: 'sh', TSOT: 'sot', TFC: 'fc', JSH: 'sh', JSOT: 'sot', JFC: 'fc', TYC: 'yc', JYC: 'yc', TTK: 'tk', TCOR: 'cor', TOFF: 'off' }[r.m];
   const what = r.k === 'p' ? `a ${POSN[r.pos ?? ''] ?? 'jogadores da posição'}` : r.k === 't' ? 'por jogo' : 'de total por jogo';
   let df = '';
   if (t.both) { const [a, b] = t.df ?? []; if (a && b) df = `🛡️ Os dois times no total: ${ORD(a[1])} de ${a[2]} e ${ORD(b[1])} de ${b[2]} na liga (${n1(a[0])} e ${n1(b[0])} por jogo)`; }
@@ -1272,7 +1294,7 @@ const HELP = `<b>📖 COMANDOS</b>
 <b>Por mercado</b> <i>(some um número: /chutes 15)</i>
 /chutes /nogol /primeiro (1º tempo)
 /faltas /sofridas /desarmes /defesas
-/times · chutes, no gol e faltas do time
+/times · mercados de time: finalizações, no gol, desarmes, impedimentos, faltas, cartões, escanteios
 /totais · chutes, no gol e faltas do jogo
 
 <b>Filtros</b>
@@ -1400,7 +1422,7 @@ async function answer(text: string, chatId: number, page = 1): Promise<Out> {
     return out;
   }
   if (cmd === 'seguras') return list(d, open(d).filter(r => r.p >= .65 && r.p <= .92 && r.st !== 'duvida' && r.st !== 'banco' && inRange(r) && (r.gr === 'A+' || r.gr === 'A')).sort((a, b) => (+!!b.d - +!!a.d) || b.p - a.p), '🛡️ MAIS SEGURAS (CHANCE ≥ 65%)', clampN(rest[0]), raw, page, true, '', RANGE_TXT);
-  if (GROUPS[cmd]) { const g = GROUPS[cmd]; return list(d, open(d, cmd === 'cartoes').filter(r => g.mk.includes(r.m) && inRange(r)), `${g.ic} ${g.title.toUpperCase()}`, clampN(rest[0]), raw, page, g.mk.length === 1, '', RANGE_TXT); }
+  if (cmd === 'times' || cmd === 'time') return timesCmd(d, rest, page, inRange, RANGE_TXT);  if (GROUPS[cmd]) { const g = GROUPS[cmd]; return list(d, open(d, cmd === 'cartoes').filter(r => g.mk.includes(r.m) && inRange(r)), `${g.ic} ${g.title.toUpperCase()}`, clampN(rest[0]), raw, page, g.mk.length === 1, '', RANGE_TXT); }
   if (cmd === 'jogo') {
     const q = norm(arg);
     const pickKb = { inline_keyboard: [...d.games.map(g => [BTN(`${hourBR(g.utc)} ${LG[g.lg]?.[0] ?? ''} ${g.h} x ${g.a}`, `/jogo ${g.id}`)]), HOME] };
@@ -1597,7 +1619,7 @@ Deno.serve(async (req: Request) => {
     const hook = await TG('setWebhook', { url: self, secret_token: SECRET, allowed_updates: ['message', 'callback_query'] });
     const cmds = await TG('setMyCommands', { commands: [
       ['top', 'Melhores do dia (ex.: /top 20)'], ['valor', 'Valor com odd de casa'], ['under', 'Under de times e jogo (chutes, no gol, faltas, cartões)'], ['cartoes', 'Cartões do time e do jogo (em teste)'], ['seguras', 'Chance de 65% ou mais'], ['chutes', 'Chutes'], ['nogol', 'Chutes ao gol'], ['primeiro', 'Chutes no 1º tempo'],
-      ['faltas', 'Faltas cometidas'], ['sofridas', 'Faltas sofridas'], ['desarmes', 'Desarmes'], ['defesas', 'Defesas do goleiro'], ['times', 'Mercados de time'], ['totais', 'Totais do jogo'],
+      ['faltas', 'Faltas cometidas'], ['sofridas', 'Faltas sofridas'], ['desarmes', 'Desarmes'], ['defesas', 'Defesas do goleiro'], ['times', 'Mercados de time (por mercado)'], ['totais', 'Totais do jogo'],
       ['jogo', 'Linhas de um jogo'], ['jogador', 'Linhas de um jogador'], ['cacador', 'Caçador de props (filtros)'], ['tendencia', 'Método Tendência'], ['sequencias', 'Sequências de 5+ jogos'], ['arbitros', 'Árbitros do dia'], ['raiox', 'Raio-X do jogo'], ['multipla', 'Múltipla (ex.: /multipla 3)'], ['jogos', 'Jogos de hoje'], ['desfalques', 'Desfalques'], ['resumo', 'Resumo da rodada'],
       ['cards', 'Melhores do dia em imagem'], ['pdf', 'PDF do dia'], ['modelo', 'Modelo BH: chance de qualquer linha'], ['testes', 'Testes do Modelo BH'], ['topchutes', 'Top 10 do modelo em chutes'], ['topfaltas', 'Top 10 em faltas e desarmes'],
       ['receber', 'Receber os tops todo dia'], ['odd', 'Odd mínima das entradas'], ['banca', 'Entradas registradas, lucro e ROI'], ['ontem', 'Resultado de ontem'], ['estrategias', 'Modelo por mercado: placar e entradas'], ['gabarito', 'Gabarito de ontem por mercado'],

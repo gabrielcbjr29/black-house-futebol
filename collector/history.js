@@ -11,14 +11,14 @@ import { pool } from './http.js';
 export const HIST_DIR = new URL('../data/hist/', import.meta.url);
 // linha de jogador: [id, time, minutos, titular(1/0), posição, chutes, no gol, faltas cometidas, faltas sofridas, desarmes, defesas, gols sofridos, amarelos]
 export const P = { id: 0, team: 1, min: 2, start: 3, pos: 4, sh: 5, sot: 6, fc: 7, fs: 8, tk: 9, sv: 10, gc: 11, yc: 12 };
-// estatística de time: [chutes, no gol, faltas, posse, defesas, escanteios]
-export const T = { sh: 0, sot: 1, fc: 2, poss: 3, sv: 4, cor: 5 };
+// estatística de time: [chutes, no gol, faltas, posse, defesas, escanteios, impedimentos (desde 10/12/2026)]
+export const T = { sh: 0, sot: 1, fc: 2, poss: 3, sv: 4, cor: 5, off: 6 };
 const FINISHED = 'FT-AET-PEN';
 
 const num = v => v == null || v === '' ? 0 : (typeof v === 'string' ? parseFloat(v) || 0 : +v || 0);
-function teamVec(list = []) {
+export function teamVec(list = []) {
   const m = Object.fromEntries((list || []).map(s => [s.type, s.value]));
-  return [num(m['Total Shots']), num(m['Shots on Goal']), num(m['Fouls']), num(m['Ball Possession']), num(m['Goalkeeper Saves']), num(m['Corner Kicks'])];
+  return [num(m['Total Shots']), num(m['Shots on Goal']), num(m['Fouls']), num(m['Ball Possession']), num(m['Goalkeeper Saves']), num(m['Corner Kicks']), num(m['Offsides'])];
 }
 
 /* Converte as respostas da API-Football de um jogo encerrado no registro compacto do histórico. */

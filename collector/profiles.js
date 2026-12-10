@@ -292,3 +292,50 @@ export function cardProfiles(fixtures, KC = 40, KR = 40) {
     last: Object.fromEntries(Object.entries(last).map(([k, v]) => [k, v.slice(0, 20)])),
   };
 }
+
+/* estatísticas extras de time (10/12/2026, pedido do dono: aba Times por mercado): desarmes (soma dos jogadores),
+   escanteios e impedimentos (estatística do time; impedimentos só nos jogos guardados depois de 10/12 ou já reconsultados).
+   Mesma ideia dos chutes: média da liga por time × força do time (feitos) × o que o adversário cede × mando, com peso maior
+   nos jogos recentes e encolhimento para a média. ok = a liga tem jogos suficientes com o dado. */
+export const XSTAT = {
+  tk: (f, t) => { if (!f.p?.length) return null; let s = 0, any = 0; for (const r of f.p) if (r[P.team] === t) { s += r[P.tk] || 0; any++; } return any ? s : null; },
+  cor: (f, t) => f.t?.[t] ? f.t[t][T.cor] : null,
+  off: (f, t) => f.t?.[t]?.length > T.off && f.t[t][T.off] >= 0 ? f.t[t][T.off] : null,
+};
+export function extraProfiles(fixtures, { half = 12, K = 5, maxN = 30, minLg = 30 } = {}) {
+  const out = {};
+  for (const [st, get] of Object.entries(XSTAT)) {
+    const L = {}, byTeam = {}, G = { s: 0, n: 0 };
+    for (const f of fixtures) {
+      const h = get(f, f.h), a = get(f, f.a); if (h == null || a == null || (st === 'tk' && h + a === 0)) continue;
+      const x = L[f.lg] ??= { h: 0, a: 0, n: 0 }; x.h += h; x.a += a; x.n++; G.s += h + a; G.n++;
+    }
+    const gm = G.n ? G.s / G.n / 2 : 0;
+    const LL = Object.fromEntries(Object.entries(L).map(([lg, x]) => {
+      const w = x.n / (x.n + 30), hr = w * (x.h / Math.max(x.a, 1)) + (1 - w);
+      return [lg, { m: r3(x.n >= 10 ? (x.h + x.a) / x.n / 2 : gm), hr: r3(hr), n: x.n }];
+    }));
+    for (let i = fixtures.length - 1; i >= 0; i--) {
+      const f = fixtures[i], h = get(f, f.h), a = get(f, f.a); if (h == null || a == null || (st === 'tk' && h + a === 0)) continue;
+      (byTeam[f.h] ??= []).push({ f, F: h, A: a, home: 1 }); (byTeam[f.a] ??= []).push({ f, F: a, A: h, home: 0 });
+    }
+    const T2 = {}, last = {};
+    for (const [id, list] of Object.entries(byTeam)) {
+      const ms = list.slice(0, maxN); let w = 0, F = 0, A = 0;
+      ms.forEach(({ f, F: x, A: y, home }, i) => {
+        const l = LL[f.lg], d = decay(i, half), sq = Math.sqrt(l?.hr || 1), eF = (l?.m || gm) * (home ? sq : 1 / sq), eA = (l?.m || gm) * (home ? 1 / sq : sq);
+        if (!(eF > 0 && eA > 0)) return; w += d; F += d * x / eF; A += d * y / eA;
+      });
+      T2[id] = { n: ms.length, F: r3((F + K) / (w + K)), A: r3((A + K) / (w + K)) };
+      last[id] = ms.slice(0, 20).map(x => [x.F, x.A]);
+    }
+    out[st] = { G: r3(gm), L: LL, T: T2, last, ok: Object.fromEntries(Object.entries(LL).map(([lg, x]) => [lg, x.n >= minLg])) };
+  }
+  return out;
+}
+/* média prevista de um time num jogo para uma estatística extra (null se a liga ainda não tem dado suficiente) */
+export function extraMu(XP, st, lg, me, op, home) {
+  const X = XP?.[st], l = X?.L?.[lg]; if (!X || !X.ok?.[lg] || !l) return null;
+  const sq = Math.sqrt(l.hr || 1), F = X.T[me]?.F ?? 1, A = X.T[op]?.A ?? 1;
+  return r3(l.m * (home ? sq : 1 / sq) * F * A);
+}

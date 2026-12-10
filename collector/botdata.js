@@ -139,7 +139,26 @@ export function buildBotData(slate, lines = new Map(), { houses = [] } = {}) {
       if (houseU) push(base, 'JYC', probAt, houseU, extra, 'u');
     }
   }
-  rows.sort((a, b) => (b.nt - a.nt) || ((b.e ?? -1) - (a.e ?? -1)));
+  // desarmes, escanteios e impedimentos do time (10/12): só o time (sem total do jogo), xp = 1 (fora das listas gerais)
+  for (const [gid, T] of Object.entries(slate.model.teams)) {
+    const g = G[gid]; if (!g || !T.xs) continue;
+    for (const [st, mk] of [['tk', 'TTK'], ['cor', 'TCOR'], ['off', 'TOFF']]) {
+      const X = T.xs[st]; if (!X) continue;
+      for (const side of ['h', 'a']) {
+        const m0 = X[side]; if (!(m0 > 0)) continue;
+        const team = side === 'h' ? g.home : g.away, opp = side === 'h' ? g.away : g.home;
+        const mu = m0 * facOf(mk, g.lg), probAt = l => calP(mk, nbOver(mu, MARKETS[mk].k, l));
+        const l20 = side === 'h' ? X.lh : X.la, lo = side === 'h' ? X.la : X.lh, v20 = (l20 ?? []).map(x => x[0]), vals = v20.slice(0, 10);
+        const id = `t${team.id}-${gid}`, house = idx.get(`${gid}|${id}|${mk}`), houseU = idx.get(`${gid}|${id}|${mk}|u`);
+        const ref = house ? null : refLine(probAt, teamLines(mu));
+        const extra = { ctx: 1, cert: 1, vals, td: (l, u) => tdOf(v20, [], l, u, null) };
+        const base = { id, n: team.name, t: team.name, o: opp.name, home: side === 'h', g: g.id, lg: g.lg, utc: g.utc, fase: g.fase, k: 't', pj: r3(mu), sq: vals,
+          ex: { oa: avgOf((lo ?? []).slice(0, 10).map(x => x[1])), sa: avgOf(vals) }, xp: 1 };
+        push(base, mk, probAt, house ?? (ref ? [{ line: ref.l, offers: [] }] : []), extra);
+        if (houseU) push(base, mk, probAt, houseU, extra, 'u');
+      }
+    }
+  }  rows.sort((a, b) => (b.nt - a.nt) || ((b.e ?? -1) - (a.e ?? -1)));
   // modelo compacto para o /modelo do bot (chance em qualquer linha) e sequência como titular de cada estatística
   const mdl = {
     p: Object.fromEntries(Object.entries(slate.model.players).map(([pid, P]) => {

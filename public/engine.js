@@ -31,6 +31,11 @@ export const MARKETS = {
   // cartões (05/12/2026, experimental: papel, sem alerta e sem stake). Amarelos; quase Poisson (k alto)
   TYC: { lb: 'Cartões do time', short: 'cartões time', kind: 't', st: 'yc', k: 60, xp: 1 },
   JYC: { lb: 'Cartões no jogo', short: 'cartões jogo', kind: 'j', st: 'yc', k: 80, xp: 1 },
+  // desarmes, escanteios e impedimentos do time (10/12/2026, informação na aba Times: fora das estratégias e das listas gerais).
+  // k pelo walk-forward de 60 dias (desarmes 34, escanteios 9; impedimentos ainda sem dado: 6 até medir)
+  TTK: { lb: 'Desarmes do time', short: 'desarmes time', kind: 't', st: 'tk', k: 34, xp: 1 },
+  TCOR: { lb: 'Escanteios do time', short: 'escanteios time', kind: 't', st: 'cor', k: 9, xp: 1 },
+  TOFF: { lb: 'Impedimentos do time', short: 'impedimentos time', kind: 't', st: 'off', k: 6, xp: 1 },
 };
 /* aplica a calibração do walk-forward (calib.json) e devolve o que mudou.
    v2 (19/11/2026): por mercado, o que venceu fora da amostra: fator da média (global ou por liga), k e curva de chance. */

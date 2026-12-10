@@ -40,6 +40,11 @@ jobs:
           APIFOOTBALL_KEY: ${{ secrets.APIFOOTBALL_KEY }}
           HIST_MAX_RUN: ${{ inputs.historico || vars.HIST_MAX_RUN || '300' }}
         run: node collector/history.js
+      - name: Impedimentos no histórico (reconsulta aos poucos)
+        continue-on-error: true
+        env:
+          APIFOOTBALL_KEY: ${{ secrets.APIFOOTBALL_KEY }}
+        run: node collector/backfill-off.js
       - name: Validação do modelo (uma vez por dia, de madrugada)
         continue-on-error: true
         run: |
