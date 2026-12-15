@@ -9,6 +9,8 @@
 // Instalação (uma vez, e de novo quando mudar a lista de comandos): <url-da-função>?setup=<WEBHOOK_SECRET>
 
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { webhook, testeWebhook, emSegundoPlano, htmlParaTexto } from '../_shared/webhook.ts';
+import { analiseFut, topFut, exemploFut, idFut } from '../_shared/webhook-fut.js';
 const APP_URL = 'https://gabrielcbjr29.github.io/black-house-futebol/';
 // Dia que o chat está vendo (28/11): /amanha liga o modo amanhã (bot_config DIA_<chat>), /hojemodo volta. Vale para a
 // conversa daquele chat; envios automáticos (push, alertas, estratégias) continuam sempre no dia de hoje.
@@ -523,6 +525,12 @@ async function pushDaily(force = false, lead = 0) {
     if (await sendPDF(s.chat_id, d)) sent++;
   }
   await sb('bot_config?on_conflict=key', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ key: flag, value: String(sent), updated_at: new Date().toISOString() }) }).catch(() => null);
+  // 15/12: webhook · top do dia = os Top 10 do envio diário (chutes e faltas), da melhor nota para a pior, uma vez por dia
+  if (sent && !d.demo) try {
+    const T0 = tops(d, 10), textos: Record<string, string> = {}, linhas = Object.values(T0).flat();
+    for (const lst of Object.values(T0)) lst.forEach((r, i) => { textos[idFut(d.date, r)] ??= htmlParaTexto(compact(r, i + 1)); });
+    if (linhas.length) webhook.fundo(topFut({ date: d.date, linhas, textos }));
+  } catch { /* nunca derruba o envio */ }
   return { ok: true, date: d.date, inscritos: subs.length, mensagens: sent, top_gravado: gravados, estrategias: ents?.picks.length ?? 0 };
 }
 
@@ -1267,13 +1275,16 @@ async function alertas(entries: any[]) {
     const title = td ? `📈 <b>TENDÊNCIA · NOVA ENTRADA</b>` : `🚨 <b>NOVA ENTRADA${fire} · ${esc((names[x.strategy_id] ?? x.strategy_id).toUpperCase())}</b>`;
     const text = `${title}\n<i>Linha e odd da melhor casa agora · 1u no papel${td ? '' : ' · EV mínimo 5%'}</i>\n${card(d, r, undefined, { td })}${alertExtra(d, r, x)}\n${stake}<i>📝 Registre a sua aposta com a odd que você pegou. Quanto antes, melhor: a linha costuma andar até o jogo.</i>\n${FOOT}`;
     const kb = { inline_keyboard: [[BTN('📝 Registrar minha aposta', `bet:${keyOf(r)}:e.${x.strategy_id}`)], [{ text: '📋 Copiar', copy_text: { text: shareText(r).slice(0, 256) } }, BTN('🧪 Placar', '/estrategias')]] };
+    let postado: string | null = null;
     for (const s of subs) {
       if (!okOdd(+(x.open_odd ?? x.odd), mins[String(s.chat_id)] ?? 0)) continue; // odd mínima do chat
       const ph = await TG('sendPhoto', { chat_id: s.chat_id, photo: cardUrl(d, r), disable_notification: silent }).catch(() => null);
       if (ph?.ok) fotos++;
       const m = await TG('sendMessage', { chat_id: s.chat_id, text: text.length > 4090 ? text.slice(0, 4000).replace(/<[^>]*$/, '') + '…' : text, parse_mode: 'HTML', disable_web_page_preview: true, disable_notification: silent, reply_markup: kb });
-      if (m?.ok) sent++;
+      if (m?.ok) { sent++; postado ??= m.result?.text ?? htmlParaTexto(text); }
     }
+    // 15/12: webhook externo (segundo plano; nunca atrasa nem derruba o alerta), uma vez por análise, só se saiu no Telegram
+    if (postado != null) try { webhook.fundo(analiseFut({ r, x, date: d.date, texto: postado, estrategia: names[x.strategy_id] ?? x.strategy_id })); } catch { /* nunca derruba o alerta */ }
   }
   return { ok: true, mensagens: sent, fotos, silencioso: silent };
 }
@@ -1515,6 +1526,15 @@ async function handle(update: any) {
         reply_markup: { inline_keyboard: [[{ text: '✅ Liberar', callback_data: `/liberar ${chatId}` }]] } }).catch(() => null);
       await sb('bot_config?on_conflict=key', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ key: k, value: who || '-' }) }).catch(() => null);
     }
+    return;
+  }
+  // 15/12: teste do webhook externo (só o administrador). Responde na hora e manda o resultado quando terminar (até ~90 s).
+  if (!cq && /^\/webhookteste(@\w+)?(\s+top)?$/i.test(text.trim())) {
+    if (allowed.length && allowed[0] !== String(chatId)) { await TG('sendMessage', { chat_id: chatId, text: 'Só o administrador testa o webhook.' }); return; }
+    const ex = exemploFut(), top = /top/i.test(text) ? { tipo: 'top_do_dia', id: 'teste-top-' + Date.now(), gerado_em: ex.gerado_em, esporte: 'Futebol', data: ex.gerado_em.slice(0, 10), teste: true, entradas: [ex] } : null;
+    await TG('sendMessage', { chat_id: chatId, parse_mode: 'HTML', text: `🔗 Enviando ${top ? 'um top do dia' : 'uma análise'} de exemplo para o webhook (id <code>${esc((top ?? ex).id)}</code>)…` });
+    emSegundoPlano(testeWebhook(top ?? ex).then((r: any) => TG('sendMessage', { chat_id: chatId, parse_mode: 'HTML',
+      text: r.ok ? `✅ <b>Webhook OK</b> · HTTP ${r.status} · ${r.tentativas} tentativa(s)` : `❌ <b>Webhook falhou</b>: ${esc(r.erro ?? '')}${r.tentativas ? ` · ${r.tentativas} tentativa(s)` : ''}` })).catch(e => console.error('webhookteste', e)));
     return;
   }
   if (!cq && KBMAP[text.trim()]) text = KBMAP[text.trim()];
