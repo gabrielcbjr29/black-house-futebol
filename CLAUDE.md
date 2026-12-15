@@ -106,7 +106,7 @@ todos os comandos de lista passam a ler `amanha/bot.json`. Custa 2 pedidos a mai
 
 ## Webhook externo das análises (15/12/2026, pedido do dono)
 Cada alerta das estratégias que saiu no Telegram (`alertas()` no `telegram-bot`) vai também, uma vez por análise, por POST HTTPS para
-`BH_WEBHOOK_URL` com `X-BH-Secret: BH_WEBHOOK_SECRET` (secrets da função; reserva na `bot_config`; URL vazia = nada). Segundo plano
+`BH_WEBHOOK_URL` com `X-BH-Secret` e `Authorization: Bearer` = `BH_WEBHOOK_SECRET` (16/12; secrets da função; reserva na `bot_config`; URL vazia = nada). Segundo plano
 (`EdgeRuntime.waitUntil`), 10 s por tentativa, 1ª + 3 com 5/15/30 s, falha só no log; id enviado em `bot_config` `whk:<id>` (45 dias),
 sem migração. Top do dia (`tipo: top_do_dia`, Top 10 Chutes + Faltas do envio diário, pela Nota BH) uma vez por dia em `pushDaily`.
 `bot/_shared/webhook-core.js` é cópia do repositório da NBA (mude lá e copie), `webhook-fut.js` (formato), `webhook.ts`; teste
