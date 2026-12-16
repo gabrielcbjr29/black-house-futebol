@@ -104,16 +104,17 @@ todos os comandos de lista passam a ler `amanha/bot.json`. Custa 2 pedidos a mai
   gerais e de todas as estratégias com histórico; só `/cartoes`, `/under` e as estratégias de teste `x-tyc`/`x-jyc` (`alert: 'nunca'`:
   papel sem alerta e sem stake). Leitores: 99play 139 (jogo) / 140-141 (time), Finta "Bookings". Resultado em results.json (índice 4).
 
-## Webhook externo (15/12/2026; desde 16/12 só listas, pedido do dono)
+## Webhook externo (15/12/2026; desde 16/12 só listas e em partes, pedidos do dono)
 POST HTTPS para `BH_WEBHOOK_URL` com `X-BH-Secret` e `Authorization: Bearer` = `BH_WEBHOOK_SECRET` (hoje na `bot_config`; secrets da função passam
 na frente; URL vazia = nada). O alerta por análise NÃO vai mais. `webhookListas()` no `telegram-bot` (a cada `?record`, em segundo plano, a partir de
-`WHK_FUT_HORA` = 9h) manda `tipo: top_do_dia` com `categoria` `fut_sequencias_jogadores` (odd de casa 1,60+, 7+/10 como titular, sem banco e sem `xp`)
-e `fut_sequencias_times` (TSH/TSOT/TTK/TFC, mais e menos, 7+/10), até 15 cada, com contexto do bot.json (média, mediana, L5/L10, casa/fora,
-temporada, minutos, o que o adversário cede, árbitro nas faltas, modelo, EV, status com escalação e desfalques). Uma vez por dia por categoria
-(`whk:<id>`); reenvio único com `atualizacao: true` se 1/3 ou uma das 3 primeiras sair antes de 15 min do 1º jogo (`whk:snap:<id>`).
-`bot/_shared/webhook-core.js` é cópia do repositório da NBA (mude lá e copie), `webhook-fut.js`, `webhook.ts`; teste `/webhookteste [sequencias]`
-(só o administrador) e `scripts/webhook-teste.mjs`. Nas coletas de 13 e 14/12 conferidas, nenhuma linha de jogador tinha odd de casa no bot.json: sem odd, a lista de
-jogadores sai vazia e não é enviada.
+`WHK_FUT_HORA` = 9h) manda `tipo: top_do_dia` com `categoria` `fut_sequencias_jogadores` (até 10, odd de casa 1,60+, 7+/10 como titular, sem banco e
+sem `xp`) e `fut_sequencias_times` (até 10, TSH/TSOT/TTK/TFC, mais e menos, 7+/10). **Partes** (o destino cortava corpo grande): até 3 entradas por
+POST, < 3 KB (`partesDaLista`), com `lista_id`, `parte`, `total_partes` e `id` = `lista_id-pN` (trava por parte), em ordem com 2 s entre elas; parte
+que falha vai para o log e as outras seguem. Entrada enxuta: id, jogo, time, adversario, inicio_jogo, mercado, jogador, linha, odd_referencia,
+casa_odd, confianca, sequencia, status e `resumo` (≤ 250 caracteres). Uma vez por dia por categoria; reenvio único com `atualizacao: true` se 1/3 ou
+uma das 3 primeiras sair antes de 15 min do 1º jogo (`whk:snap:<lista_id>`). `bot/_shared/webhook-core.js` é cópia do repositório da NBA (mude lá e
+copie), `webhook-fut.js`, `webhook.ts`; teste `/webhookteste [sequencias]` (só o administrador) e `scripts/webhook-teste.mjs`. Nas coletas de 13 e
+14/12 conferidas, nenhuma linha de jogador tinha odd de casa no bot.json: sem odd, a lista de jogadores sai vazia e não é enviada.
 
 ## Pendências conhecidas
 - 99play: desde 28/11 lida pelo leitor 99play do projeto da NBA (Tampermonkey `leitor99.user.js` 1.4, no Chrome do usuário, de 30 em 30 min),

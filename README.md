@@ -40,35 +40,39 @@ Leitores no navegador ──► Supabase: função linhas ───────�
 
 ## Webhook externo das análises
 
-O webhook recebe **só as listas do dia** (desde 16/12; o alerta por análise não vai mais). O Telegram não muda. O `record` do bot (pg_cron de 30 em 30 min) monta as listas a partir das **9h de Brasília** (`bot_config.WHK_FUT_HORA`) e manda **uma vez por dia por categoria**. Se até 15 min antes do 1º jogo da lista 1/3 ou mais das entradas saírem (escalação, lesão, linha que sumiu) ou sair uma das 3 primeiras, reenvia **uma vez** com `"atualizacao": true`. Tudo em segundo plano, com 10 s por tentativa, a 1ª e mais 3 com espera de 5, 15 e 30 s; falha só vai para o log. Cada lista sai uma vez só (`whk:<id>` e a foto do que foi enviado em `whk:snap:<id>`, na `bot_config`, por 45 dias). Lista vazia não é enviada.
+O webhook recebe **só as listas do dia** (desde 16/12). O Telegram não muda. O `record` do bot (pg_cron de 30 em 30 min) monta as listas a partir das **9h de Brasília** (`bot_config.WHK_FUT_HORA`) e manda **uma vez por dia por categoria**. Se até 15 min antes do 1º jogo da lista 1/3 ou mais das entradas saírem (escalação, lesão, linha que sumiu) ou sair uma das 3 primeiras, reenvia **uma vez** com `"atualizacao": true`. Lista vazia não é enviada.
 
-**Configurar:** `BH_WEBHOOK_URL` (HTTPS; vazio = nada é enviado) e `BH_WEBHOOK_SECRET`, como secrets da função no Supabase ou, sem eles, na tabela `bot_config` (é onde estão hoje). Os valores reais nunca entram no repositório.
+**Em partes** (desde 16/12, o destino cortava corpo grande): **até 3 entradas por POST**, cada um **abaixo de 3 KB** (se passar, divide mais e, em último caso, encurta os textos), em ordem, com **2 s entre uma e outra**; parte que falha depois das tentativas vai para o log e as outras seguem. Cada parte tem a trava contra repetição própria (`whk:<id da parte>` na `bot_config`, 45 dias); 10 s por tentativa, a 1ª e mais 3 com espera de 5, 15 e 30 s.
+
+**Configurar:** `BH_WEBHOOK_URL` (HTTPS; vazio = nada é enviado) e `BH_WEBHOOK_SECRET`, como secrets da função no Supabase ou, sem eles, na tabela `bot_config` (é onde estão hoje).
 
 **Pedido:** `POST` com `Content-Type: application/json`, `X-BH-Secret: <BH_WEBHOOK_SECRET>` e `Authorization: Bearer <BH_WEBHOOK_SECRET>`.
 
-**Categorias (até 15 entradas cada, da melhor para a pior: acerto nos últimos 10, depois últimos 5, sequência seguida e Nota BH):**
-- `fut_sequencias_jogadores`: jogador com odd de casa 1,60+ e 7+ de 10 como titular acima da linha (7+ jogos), sem quem começa no banco e sem os mercados em teste; um por jogador.
-- `fut_sequencias_times`: time em chutes, chutes ao gol, desarmes e faltas cometidas (`TSH`, `TSOT`, `TTK`, `TFC`; mais e menos), 7+ de 10; o mercado vem em cada entrada; `odd_referencia` null quando nenhuma casa abriu a linha.
+**Categorias (até 10 entradas cada, da melhor para a pior: acerto nos últimos 10, depois últimos 5, sequência seguida e Nota BH):**
+- `fut_sequencias_jogadores`: jogador com odd de casa 1,60+ e 7+ de 10 como titular acima da linha, sem quem começa no banco e sem os mercados em teste; um por jogador.
+- `fut_sequencias_times`: time em chutes, chutes ao gol, desarmes e faltas cometidas (mais e menos), 7+ de 10; o mercado vem em cada entrada; `odd_referencia` null quando nenhuma casa abriu a linha.
 
 ```json
 {
-  "tipo": "top_do_dia", "categoria": "fut_sequencias_jogadores", "id": "top-fut_sequencias_jogadores-2026-12-16",
-  "gerado_em": "2026-12-16T09:05:00-03:00", "esporte": "Futebol", "data": "2026-12-16", "atualizacao": false, "total": 15,
+  "tipo": "top_do_dia", "categoria": "fut_sequencias_times", "gerado_em": "2026-12-16T09:05:00-03:00", "esporte": "Futebol", "data": "2026-12-16",
+  "atualizacao": false,
+  "id": "top-fut_sequencias_times-2026-12-16-p1", "lista_id": "top-fut_sequencias_times-2026-12-16", "parte": 1, "total_partes": 4, "total": 10,
   "entradas": [{
-    "id": "fut-2026-12-16-p1-SH-1.5-o", "esporte": "Futebol", "jogo": "Flamengo x Palmeiras", "liga": "Brasileirão",
-    "inicio_jogo": "2026-12-16T21:30:00-03:00", "mercado": "Chutes", "jogador": "Pedro", "time": "Flamengo", "adversario": "Palmeiras",
-    "linha": "Over 1.5", "odd_referencia": 1.72, "casa_odd": "Betano", "confianca": 74,
-    "sequencia": "bateu em 8 dos últimos 10 como titular · over em 4 jogos seguidos · 4/5 nos últimos 5",
-    "estatisticas": "média 2,1 e mediana 2 nos últimos 10 como titular (linha 1,5) · últimos 5 · últimos 10 · temporada por jogo e por 90 · em casa/fora · minutos · adversário Palmeiras cede 13,1 chutes por jogo (últimos 10) · árbitro (faltas) · Modelo BH · chance · EV · odd e outras casas",
-    "status": "Pedro: titular confirmado na escalação oficial · Palmeiras sem Fulano"
+    "id": "fut-2026-12-16-t127-1-TFC-11.5-o", "jogo": "Flamengo x Palmeiras", "time": "Flamengo", "adversario": "Palmeiras",
+    "inicio_jogo": "2026-12-16T21:30:00-03:00", "mercado": "Faltas cometidas do time", "jogador": null, "linha": "Over 11.5",
+    "odd_referencia": null, "casa_odd": null, "confianca": 70,
+    "sequencia": "bateu em 8 dos últimos 10 · over em 5 jogos seguidos · 5/5 nos últimos 5",
+    "status": "Palmeiras sem Fulano",
+    "resumo": "Média 12,5 / mediana 13 · últ.10: 8/10 · hoje em casa · Palmeiras sofre 12,8 · árbitro 27,1 faltas/jogo · proj. 12,9 · chance 66%"
   }]
 }
 ```
 
-- `jogo` = mandante x visitante; `confianca` = Nota BH (0–100); `status` = escalação do jogador e desfalques/dúvidas dos dois times. Campos a mais: `time`, `adversario`, `casa_odd`.
+- Cada entrada: `id`, `jogo` (mandante x visitante), `time`, `adversario`, `inicio_jogo`, `mercado`, `jogador` (null em mercado de time), `linha`, `odd_referencia`, `casa_odd`, `confianca` (Nota BH 0–100), `sequencia`, `status` (escalação e desfalques) e `resumo` (até 250 caracteres: média/mediana, últimos 10, casa/fora, minutos, o que o adversário cede, árbitro nas faltas, projeção, chance, EV, temporada).
+- Para remontar a lista: junte as partes com o mesmo `lista_id`, em ordem de `parte`, até `total_partes`.
 - Respostas 2xx = recebido. 5xx, 408, 425, 429, timeout e erro de rede repetem; outros 4xx não repetem.
 
-**Testar:** `/webhookteste` (uma lista de exemplo) ou `/webhookteste sequencias` (um exemplo de cada categoria) no bot, só o administrador; ou `BH_WEBHOOK_URL=... BH_WEBHOOK_SECRET=... node scripts/webhook-teste.mjs [--sequencias] [--mostrar]`. Os exemplos usam dados fictícios, id `teste-…` e `"teste": true`.
+**Testar:** `/webhookteste` (uma lista de exemplo, em partes) ou `/webhookteste sequencias` (um exemplo de cada categoria) no bot, só o administrador; ou `BH_WEBHOOK_URL=... BH_WEBHOOK_SECRET=... node scripts/webhook-teste.mjs [--sequencias] [--mostrar]`. Os exemplos usam dados fictícios, `lista_id` `teste-…` e `"teste": true`.
 
 Código: `bot/_shared/webhook-core.js` (cópia do repositório da NBA), `bot/_shared/webhook-fut.js` (listas e formato), `bot/_shared/webhook.ts`; `webhookListas()` no `telegram-bot`; testes em `test/webhook.test.js`.
 

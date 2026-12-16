@@ -1,7 +1,7 @@
 // Listas do dia para o webhook externo (16/12, pedido do dono). Só listas, uma vez por dia por categoria:
 //   fut_sequencias_jogadores (só com odd de casa 1,60+) · fut_sequencias_times (chutes, chutes ao gol, desarmes, faltas)
 // Cada entrada no formato de análise, com o máximo de contexto (quem recebe não refaz a análise). Fonte: bot.json.
-import { isoBR, linhaTxt } from './webhook-core.js';
+import { isoBR, linhaTxt, corta, partesDaLista } from './webhook-core.js';
 
 export const MERCADO = { SH: 'Chutes', SOT: 'Chutes ao gol', SH1: 'Chutes no 1º tempo', SOT1: 'Chutes ao gol no 1º tempo', FC: 'Faltas cometidas', FS: 'Faltas sofridas',
   TK: 'Desarmes', SV: 'Defesas do goleiro', TSH: 'Chutes do time', TSOT: 'Chutes ao gol do time', TFC: 'Faltas cometidas do time', JSH: 'Chutes no jogo', JSOT: 'Chutes ao gol no jogo',
@@ -9,7 +9,7 @@ export const MERCADO = { SH: 'Chutes', SOT: 'Chutes ao gol', SH1: 'Chutes no 1º
 export const LIGA = { 39: 'Premier League', 140: 'La Liga', 135: 'Serie A', 78: 'Bundesliga', 61: 'Ligue 1', 71: 'Brasileirão', 2: 'Champions League', 3: 'Europa League', 848: 'Conference League' };
 export const CATEGORIAS_FUT = ['fut_sequencias_jogadores', 'fut_sequencias_times'];
 export const MERCADOS_TIME = ['TSH', 'TSOT', 'TTK', 'TFC'];
-export const MAX = 15, ODD_MIN = 1.6;
+export const MAX = 10, ODD_MIN = 1.6;
 
 const n1 = x => (Number.isInteger(+x) ? String(+x) : (+x).toFixed(1)).replace('.', ',');
 const n2 = x => (+x).toFixed(2).replace('.', ',');
@@ -73,15 +73,31 @@ export function contextoFut(r, bot) {
     if (f.length) st.push(`${t} sem ${f.slice(0, 5).join(', ')}`);
     if (d.length) st.push(`em dúvida no ${t}: ${d.slice(0, 4).join(', ')}`);
   }
-  return { sequencia: seq.join(' · ') || null, estatisticas: est.join(' · '), status: st.length ? st.join(' · ') : 'sem desfalques ou dúvidas conhecidos' };
+  // resumo (≤ 250 caracteres): os números que justificam a entrada, do mais importante para o menos
+  const rs = [];
+  if (v10.length) rs.push(`Média ${n1(mean(v10))} / mediana ${n1(median(v10))}`);
+  if (r.hit?.[1]) rs.push(`últ.10: ${r.hit[0]}/${r.hit[1]}`);
+  if (r.k === 'p' && x.hm != null && x.aw != null && (x.nh ?? 0) >= 2 && (x.na ?? 0) >= 2) rs.push(`casa ${n1(x.hm)} / fora ${n1(x.aw)} (hoje ${r.home ? 'casa' : 'fora'})`);
+  else if (r.k === 't') rs.push(`hoje ${r.home ? 'em casa' : 'fora'}`);
+  if (r.k === 'p' && r.ms) rs.push(`${r.ms} min`);
+  if (a && x.oa != null) rs.push(`${r.o} ${a[0]} ${n1(x.oa)}`);
+  if (FALTAS.has(r.m) && R) rs.push(`árbitro ${n1(R.fpg)} faltas/jogo`);
+  if (r.pj != null) rs.push(`proj. ${n1(r.pj)}`);
+  if (r.p != null) rs.push(`chance ${pc(r.p)}`);
+  if (r.e != null) rs.push(`EV ${pctS(r.e)}`);
+  if (r.k === 'p' && x.sa != null && (x.ns ?? 0) >= 2) rs.push(`temp. ${n1(x.sa)}/jogo`);
+  let resumo = '';
+  for (const y of rs) { const t = resumo ? `${resumo} · ${y}` : y; if (t.length > 250) break; resumo = t; }
+  return { sequencia: corta(seq.join(' · ') || null, 160), estatisticas: est.join(' · '), status: corta(st.length ? st.join(' · ') : 'sem desfalques ou dúvidas conhecidos', 160), resumo };
 }
 
+// entrada enxuta (16/12): os números detalhados viram o texto "resumo"
 function entrada(r, bot, date) {
   const c = contextoFut(r, bot);
-  return { id: idFut(date, r), esporte: 'Futebol', jogo: vs(r), liga: LIGA[r.lg] ?? null, inicio_jogo: r.utc ? isoBR(new Date(r.utc)) : null,
-    mercado: MERCADO[r.m] ?? r.m, jogador: r.k === 'p' ? r.n : null, time: r.t, adversario: r.o, linha: linhaTxt(r.s, r.l),
-    odd_referencia: r.d ? +r.d : null, casa_odd: r.d ? (r.b ?? null) : null, confianca: r.nt != null ? Math.max(0, Math.min(100, Math.round(+r.nt))) : null,
-    sequencia: c.sequencia, estatisticas: c.estatisticas, status: c.status };
+  return { id: idFut(date, r), jogo: vs(r), time: r.t, adversario: r.o, inicio_jogo: r.utc ? isoBR(new Date(r.utc)) : null,
+    mercado: MERCADO[r.m] ?? r.m, jogador: r.k === 'p' ? r.n : null, linha: linhaTxt(r.s, r.l), odd_referencia: r.d ? +r.d : null,
+    casa_odd: r.d ? (r.b ?? null) : null, confianca: r.nt != null ? Math.max(0, Math.min(100, Math.round(+r.nt))) : null,
+    sequencia: c.sequencia, status: c.status, resumo: c.resumo };
 }
 const ordem = (a, b) => rate(b.hit) - rate(a.hit) || b.hit[1] - a.hit[1] || rate(b.h5) - rate(a.h5) || (b.sk ?? 0) - (a.sk ?? 0) || (b.nt ?? 0) - (a.nt ?? 0);
 const unicos = (xs, key, n) => { const s = new Set(), o = []; for (const x of xs) { const k = key(x); if (s.has(k)) continue; s.add(k); o.push(x); if (o.length >= n) break; } return o; };
@@ -93,9 +109,11 @@ export function listasFut({ bot, now = Date.now(), max = MAX, oddMin = ODD_MIN }
   const T = unicos([...(bot?.rows ?? []), ...(bot?.rowsU ?? [])].filter(r => r.k === 't' && MERCADOS_TIME.includes(r.m) && aberto(r)).sort(ordem), r => `${r.id}|${r.m}|${r.s}`, max);
   return { fut_sequencias_jogadores: J.map(r => entrada(r, bot, date)), fut_sequencias_times: T.map(r => entrada(r, bot, date)) };
 }
-export function corpoLista({ categoria, date, entradas, atualizacao = false, agora = new Date(), id = null }) {
-  return { tipo: 'top_do_dia', categoria, id: id ?? `top-${categoria}-${date}${atualizacao ? '-v2' : ''}`, gerado_em: isoBR(agora), esporte: 'Futebol', data: date,
-    atualizacao, total: entradas.length, entradas };
+// as partes de uma lista (cada POST: até 3 entradas, abaixo de 3 KB)
+export function partesFut({ categoria, date, entradas, atualizacao = false, agora = new Date(), listaId = null, extra = {} }) {
+  const id = listaId ?? `top-${categoria}-${date}${atualizacao ? '-v2' : ''}`;
+  return partesDaLista({ listaId: id, entradas, porParte: 3,
+    cabecalho: { tipo: 'top_do_dia', categoria, gerado_em: isoBR(agora), esporte: 'Futebol', data: date, atualizacao, ...extra } });
 }
 // exemplos (/webhookteste sequencias): dados fictícios no mesmo formato, um corpo por categoria
 export function exemplosFut(agora = new Date()) {
@@ -106,6 +124,10 @@ export function exemplosFut(agora = new Date()) {
       sq: [3, 2, 4, 2, 2, 0, 3, 2, 2, 1], nt: 74, cx: 1.08, ex: { sa: 2.3, ns: 14, p90: 2.5, hm: 2.6, nh: 7, aw: 2, na: 7, oa: 13.1, op: 1.1 } },
     { ...base, id: 't127-1', n: 'Flamengo', k: 't', m: 'TFC', s: 'o', l: 11.5, p: .66, d: null, b: null, e: null, pj: 12.9, hit: [8, 10], h5: [5, 5], sk: 5,
       sq: [14, 13, 12, 15, 13, 9, 12, 14, 10, 13], nt: 70, ex: { sa: 12.5, oa: 12.8 } }] };
+  // 4 jogadores e 4 linhas de time (2 partes em cada lista)
+  const [p1, t1] = bot.rows;
+  bot.rows.push(...[2, 3, 4].map(i => ({ ...p1, id: 'p' + i, n: `Jogador Exemplo ${i}`, hit: [11 - i, 10], nt: 74 - i })),
+    { ...t1, id: 't127-2', m: 'TSH', l: 12.5, hit: [7, 10] }, { ...t1, id: 't127-3', m: 'TSOT', l: 4.5, hit: [9, 10] }, { ...t1, id: 't127-4', m: 'TTK', l: 15.5, hit: [7, 10] });
   const L = listasFut({ bot, now: agora.getTime() });
-  return CATEGORIAS_FUT.map(c => ({ ...corpoLista({ categoria: c, date, entradas: L[c], agora, id: `teste-${c}-${agora.getTime()}` }), teste: true }));
+  return CATEGORIAS_FUT.map(c => ({ categoria: c, partes: partesFut({ categoria: c, date, entradas: L[c], agora, listaId: `teste-${c}-${agora.getTime()}`, extra: { teste: true } }) }));
 }

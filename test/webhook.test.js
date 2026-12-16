@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { postWebhook, cabecalhos, criarEnvio, isoBR, htmlParaTexto, seqTxt, linhaTxt, WH } from '../bot/_shared/webhook-core.js';
 import { listasFut, exemplosFut, CATEGORIAS_FUT } from '../bot/_shared/webhook-fut.js';
-import { mudouMuito, enviarLista } from '../bot/_shared/webhook-core.js';
+import { mudouMuito, enviarLista, partesDaLista, bytes, PARTES } from '../bot/_shared/webhook-core.js';
 
 const resp = status => ({ ok: status >= 200 && status < 300, status, text: async () => '' });
 const semEspera = () => { const w = []; return { w, sleep: async ms => { w.push(ms); } }; };
@@ -92,35 +92,40 @@ test('criarEnvio.fundo: devolve na hora, entrega ao waitUntil e nunca lança', a
 });
 
 
-const CAMPOS_LISTA = ['id', 'esporte', 'jogo', 'liga', 'inicio_jogo', 'mercado', 'jogador', 'linha', 'odd_referencia', 'confianca', 'sequencia', 'estatisticas', 'status'];
-test('exemplosFut: um corpo por categoria, no formato de lista', () => {
+const CAMPOS_ENTRADA = ['id', 'jogo', 'time', 'adversario', 'inicio_jogo', 'mercado', 'jogador', 'linha', 'odd_referencia', 'casa_odd', 'confianca', 'sequencia', 'status', 'resumo'];
+test('exemplosFut: partes com lista_id, parte, total_partes, id próprio e < 3 KB; entradas enxutas', () => {
   const ex = exemplosFut(new Date('2026-12-16T12:00:00Z'));
   assert.deepEqual(ex.map(b => b.categoria), CATEGORIAS_FUT);
-  for (const b of ex) {
-    assert.equal(b.tipo, 'top_do_dia'); assert.equal(b.teste, true); assert.match(b.id, /^teste-/); assert.equal(b.esporte, 'Futebol');
-    assert.equal(b.entradas.length, 1);
-    for (const e of b.entradas) for (const k of CAMPOS_LISTA) assert.ok(k in e, `${b.categoria}.${k}`);
+  for (const { categoria, partes } of ex) {
+    assert.equal(partes.length, 2, categoria);
+    partes.forEach((p, i) => {
+      assert.equal(p.tipo, 'top_do_dia'); assert.equal(p.esporte, 'Futebol'); assert.equal(p.teste, true); assert.equal(p.atualizacao, false);
+      assert.equal(p.lista_id, partes[0].lista_id); assert.equal(p.parte, i + 1); assert.equal(p.total_partes, 2); assert.equal(p.id, `${p.lista_id}-p${i + 1}`);
+      assert.ok(p.entradas.length <= 3); assert.ok(bytes(p) < PARTES.maxBytes);
+    });
   }
-  const j = ex[0].entradas[0], t = ex[1].entradas[0];
-  assert.deepEqual([j.jogador, j.linha, j.odd_referencia, j.confianca, j.liga], ['Jogador Exemplo', 'Over 1.5', 1.72, 74, 'Brasileirão']);
+  const j = ex[0].partes.flatMap(p => p.entradas).find(e => e.jogador === 'Jogador Exemplo'), t = ex[1].partes.flatMap(p => p.entradas).find(e => e.mercado === 'Faltas cometidas do time');
+  assert.deepEqual(Object.keys(j), CAMPOS_ENTRADA);
+  assert.deepEqual([j.jogador, j.linha, j.odd_referencia, j.confianca], ['Jogador Exemplo', 'Over 1.5', 1.72, 74]);
   assert.equal(j.sequencia, 'bateu em 8 dos últimos 10 como titular · over em 4 jogos seguidos · 4/5 nos últimos 5');
-  assert.match(j.estatisticas, /média 2,1 e mediana 2/);
-  assert.match(j.estatisticas, /em casa 2,6 \(7 j\) e fora 2 \(7 j\); hoje em casa/);
-  assert.match(j.estatisticas, /Palmeiras cede 13,1 chutes por jogo/);
+  assert.equal(j.resumo, 'Média 2,1 / mediana 2 · últ.10: 8/10 · casa 2,6 / fora 2 (hoje casa) · 85 min · Palmeiras cede 13,1 · proj. 2,4 · chance 68% · EV +7% · temp. 2,3/jogo');
   assert.match(j.status, /titular confirmado/); assert.match(j.status, /Palmeiras sem Desfalque Exemplo/);
-  assert.deepEqual([t.jogador, t.time, t.mercado, t.odd_referencia], [null, 'Flamengo', 'Faltas cometidas do time', null]);
-  assert.match(t.estatisticas, /árbitro Árbitro Exemplo: 27,1 faltas/);
+  assert.deepEqual([t.jogador, t.time, t.odd_referencia], [null, 'Flamengo', null]);
+  assert.match(t.resumo, /Palmeiras sofre 12,8 · árbitro 27,1 faltas\/jogo/);
+  assert.ok(t.resumo.length <= 250);
 });
-test('listasFut: odd 1,60+ nos jogadores, 4 mercados de time, L10 70%+, jogo começado fora, ordem', () => {
+test('listasFut: odd 1,60+ nos jogadores, 4 mercados de time, L10 70%+, jogo começado fora, ordem, até 10', () => {
   const date = '2026-12-16', utc = '2026-12-16T20:00:00Z', velho = '2026-12-16T10:00:00Z';
   const p = (id, o) => ({ id, n: 'J' + id, t: 'A', o: 'B', home: true, g: 1, lg: 39, utc, k: 'p', m: 'SH', s: 'o', l: 1.5, d: 1.8, hit: [8, 10], h5: [4, 5], nt: 60, st: 'xi', ...o });
   const t = (id, o) => ({ ...p(id, o), k: 't', n: 'A', ...o });
   const bot = { date, inj: [], rows: [p('a', { hit: [10, 10] }), p('a', { m: 'SOT', l: .5, hit: [9, 10] }), p('b'), p('c', { d: 1.5 }), p('d', { d: null }), p('e', { hit: [6, 10] }),
     p('f', { utc: velho }), p('g', { st: 'banco' }), p('h', { xp: 1 }), p('i', { hit: [6, 6] }),
-    t('t1', { m: 'TFC', hit: [9, 10] }), t('t1', { m: 'TSH', hit: [8, 10] }), t('t2', { m: 'TCOR', hit: [10, 10] }), t('t3', { m: 'TTK', hit: [7, 10], d: null })],
+    t('t1', { m: 'TFC', hit: [9, 10] }), t('t1', { m: 'TSH', hit: [8, 10] }), t('t2', { m: 'TCOR', hit: [10, 10] }), t('t3', { m: 'TTK', hit: [7, 10], d: null }),
+    ...Array.from({ length: 12 }, (_, i) => p('z' + i, { hit: [7, 10] }))],
     rowsU: [t('t4', { m: 'TSOT', s: 'u', hit: [10, 10] })] };
   const L = listasFut({ bot, now: Date.parse('2026-12-16T12:00:00Z') });
-  assert.deepEqual(L.fut_sequencias_jogadores.map(e => e.jogador), ['Ja', 'Jb']);
+  assert.equal(L.fut_sequencias_jogadores.length, 10);
+  assert.deepEqual(L.fut_sequencias_jogadores.slice(0, 2).map(e => e.jogador), ['Ja', 'Jb']);
   assert.deepEqual(L.fut_sequencias_times.map(e => `${e.time} ${e.mercado} ${e.linha}`), ['A Chutes ao gol do time Under 1.5', 'A Faltas cometidas do time Over 1.5', 'A Chutes do time Over 1.5', 'A Desarmes do time Over 1.5']);
 });
 test('mudouMuito: 1/3 fora ou uma das 3 primeiras', () => {
@@ -129,15 +134,25 @@ test('mudouMuito: 1/3 fora ou uma das 3 primeiras', () => {
   assert.equal(mudouMuito(a, ['1', '2', '3', '4', '8', '9']), true);
   assert.equal(mudouMuito(a, ['1', '9', '3', '4', '5', '6']), true);
 });
-test('enviarLista: 1ª vez envia, depois só reenvia uma vez se mudar muito antes do jogo', async () => {
-  const { rest } = fakeRest(), corpos = [];
-  const envio = { enviar: async b => { corpos.push(b); return { ok: true }; } };
-  const o = (ids, now) => enviarLista({ envio, rest, base: 'top-x-d', ids, inicio: Date.parse('2026-12-16T20:00:00Z'), now: Date.parse(now), corpo: at => ({ at }) });
-  assert.equal((await o(['a', 'b', 'c'], '2026-12-16T12:00:00Z')).fase, 'primeira');
+test('enviarLista: partes em ordem com pausa, falha no meio segue, uma atualização', async () => {
+  const { rest } = fakeRest(), enviados = [], pausas = [];
+  const envio = { enviar: async b => { enviados.push(b.id); return b.id === 'P1-p2' ? { ok: false, erro: 'HTTP 500' } : { ok: true }; } };
+  const partes = at => [1, 2, 3].map(n => ({ id: `P${at ? 2 : 1}-p${n}`, parte: n, total_partes: 3, lista_id: `P${at ? 2 : 1}` }));
+  const o = (ids, now) => enviarLista({ envio, rest, base: 'top-x-d', ids, partes, inicio: Date.parse('2026-12-16T20:00:00Z'), now: Date.parse(now),
+    sleep: async ms => { pausas.push(ms); }, log: { error: () => {} } });
+  const r1 = await o(['a', 'b', 'c'], '2026-12-16T12:00:00Z');
+  assert.deepEqual([r1.fase, r1.enviadas, r1.falhas], ['primeira', 2, 1]);
+  assert.deepEqual(pausas, [2000, 2000]);
   assert.equal((await o(['a', 'b', 'c'], '2026-12-16T12:30:00Z')).pulado, 'sem mudança grande');
   assert.equal((await o(['x', 'b', 'c'], '2026-12-16T15:00:00Z')).fase, 'atualizacao');
   assert.equal((await o(['y', 'z', 'c'], '2026-12-16T15:30:00Z')).pulado, 'já enviada e atualizada hoje');
-  assert.deepEqual(corpos, [{ at: false }, { at: true }]);
+  assert.deepEqual(enviados, ['P1-p1', 'P1-p2', 'P1-p3', 'P2-p1', 'P2-p2', 'P2-p3']);
+});
+test('partesDaLista: 3 por parte e < 3 KB', () => {
+  const e = i => ({ id: 'e' + i, resumo: 'é'.repeat(250), sequencia: 'é'.repeat(160), status: 'é'.repeat(160) });
+  const ps = partesDaLista({ cabecalho: {}, listaId: 'L', entradas: [1, 2, 3, 4].map(e) });
+  for (const p of ps) assert.ok(bytes(p) < 3000);
+  assert.equal(ps.reduce((a, p) => a + p.entradas.length, 0), 4);
 });
 
 // PostgREST de mentira (só o que o armazém usa) para conferir a trava de repetição

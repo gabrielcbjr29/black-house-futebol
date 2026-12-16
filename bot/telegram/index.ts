@@ -10,7 +10,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { enviarLista, testeWebhook, emSegundoPlano } from '../_shared/webhook.ts';
-import { listasFut, corpoLista, inicioDe, exemplosFut, CATEGORIAS_FUT } from '../_shared/webhook-fut.js';
+import { listasFut, partesFut, inicioDe, exemplosFut, CATEGORIAS_FUT } from '../_shared/webhook-fut.js';
 const APP_URL = 'https://gabrielcbjr29.github.io/black-house-futebol/';
 // Dia que o chat está vendo (28/11): /amanha liga o modo amanhã (bot_config DIA_<chat>), /hojemodo volta. Vale para a
 // conversa daquele chat; envios automáticos (push, alertas, estratégias) continuam sempre no dia de hoje.
@@ -482,7 +482,8 @@ async function receberCmd(chatId: number, rest: string[]): Promise<Out> {
   return { text: `<b>📬 ENVIO DIÁRIO DO MODELO BH</b>\n\n${on.length ? `Você recebe todo dia, cerca de 2h30 antes do primeiro jogo:\n${on.map(x => '• ' + x).join('\n')}${next?.est ? '\n\n🚨 No modelo por mercado, cada entrada nova também chega na hora, em alerta, assim que o modelo aponta (das 6h às 23h50).' : ''}` : 'Você não está recebendo nada no momento.'}\n\nToque para ligar ou desligar cada lista:${om > ODD_MIN ? `\n<i>🎯 Só entradas com odd ${n2(om)} ou mais.</i>` : ''}`, kb: subKb(next, om) };
 }
 // ---------- webhook externo (16/12, pedido do dono): só as listas do dia, uma vez por categoria, de manhã ----------
-// fut_sequencias_jogadores (odd de casa 1,60+) e fut_sequencias_times (chutes, no gol, desarmes, faltas); reenvio único com
+// fut_sequencias_jogadores (odd de casa 1,60+) e fut_sequencias_times (chutes, no gol, desarmes, faltas), até 10 cada, em partes
+// (3 entradas por POST, < 3 KB, 2 s entre elas); reenvio único com
 // atualizacao: true se mudar muito antes do 1º jogo. Hora mínima em bot_config WHK_FUT_HORA (padrão 9, Brasília).
 // Roda a cada ?record (pg_cron de 30 em 30 min), em segundo plano.
 async function webhookListas() {
@@ -495,7 +496,7 @@ async function webhookListas() {
   for (const c of CATEGORIAS_FUT) {
     const e = L[c] as any[];
     out[c] = await enviarLista({ base: `top-${c}-${d.date}`, ids: e.map(x => x.id), inicio: inicioDe(e),
-      corpo: (at: boolean) => corpoLista({ categoria: c, date: d.date, entradas: e, atualizacao: at }) }).catch(err => ({ erro: String(err).slice(0, 160) }));
+      partes: (at: boolean) => partesFut({ categoria: c, date: d.date, entradas: e, atualizacao: at }) }).catch(err => ({ erro: String(err).slice(0, 160) }));
   }
   return out;
 }
@@ -1544,10 +1545,15 @@ async function handle(update: any) {
   if (wt) {
     if (allowed.length && allowed[0] !== String(chatId)) { await TG('sendMessage', { chat_id: chatId, text: 'Só o administrador testa o webhook.' }); return; }
     const ex = exemplosFut(), lote = /^seq/i.test(wt[2] ?? '') ? ex : ex.slice(0, 1);
-    await TG('sendMessage', { chat_id: chatId, parse_mode: 'HTML', text: `🔗 Enviando ${lote.length === 1 ? 'uma lista' : `${lote.length} listas`} de exemplo para o webhook: ${lote.map(b => `<code>${esc(b.categoria)}</code>`).join(', ')}…` });
+    await TG('sendMessage', { chat_id: chatId, parse_mode: 'HTML', text: `🔗 Enviando ${lote.length === 1 ? 'uma lista' : `${lote.length} listas`} de exemplo para o webhook, em partes: ${lote.map(b => `<code>${esc(b.categoria)}</code>`).join(', ')}…` });
     emSegundoPlano((async () => {
       const linhas: string[] = [];
-      for (const b of lote) { const r: any = await testeWebhook(b); linhas.push(`${r.ok ? '✅' : '❌'} <code>${esc(b.categoria)}</code> · ${r.ok ? `HTTP ${r.status}` : esc(r.erro ?? '')}${r.tentativas ? ` · ${r.tentativas} tentativa(s)` : ''}`); }
+      let n = 0;
+      for (const b of lote) for (const p of b.partes) {
+        if (n++) await new Promise(ok => setTimeout(ok, 2000)); // 2 s entre as partes, como no envio de verdade
+        const r: any = await testeWebhook(p);
+        linhas.push(`${r.ok ? '✅' : '❌'} <code>${esc(b.categoria)}</code> parte ${p.parte}/${p.total_partes} · ${r.ok ? `HTTP ${r.status}` : esc(r.erro ?? '')}${r.tentativas ? ` · ${r.tentativas} tentativa(s)` : ''}`);
+      }
       await TG('sendMessage', { chat_id: chatId, parse_mode: 'HTML', text: `<b>Webhook</b>\n${linhas.join('\n')}` });
     })().catch(e => console.error('webhookteste', e)));
     return;
