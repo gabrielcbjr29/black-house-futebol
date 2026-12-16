@@ -40,7 +40,7 @@ Leitores no navegador ──► Supabase: função linhas ───────�
 
 ## Webhook externo das análises
 
-O webhook recebe **só as listas do dia** (desde 16/12). O Telegram não muda. O `record` do bot (pg_cron de 30 em 30 min) monta as listas a partir das **9h de Brasília** (`bot_config.WHK_FUT_HORA`) e manda **uma vez por dia por categoria**. Se até 15 min antes do 1º jogo da lista 1/3 ou mais das entradas saírem (escalação, lesão, linha que sumiu) ou sair uma das 3 primeiras, reenvia **uma vez** com `"atualizacao": true`. Lista vazia não é enviada.
+O webhook recebe **só as listas do dia** (desde 16/12). O Telegram não muda. O `record` do bot (pg_cron de 30 em 30 min) monta as listas a partir das **8h30 de Brasília** (`bot_config.WHK_FUT_HORA`, aceita "8:30" ou "9") e manda **uma vez por dia por categoria**. Se até 15 min antes do 1º jogo da lista 1/3 ou mais das entradas saírem (escalação, lesão, linha que sumiu) ou sair uma das 3 primeiras, reenvia **uma vez** com `"atualizacao": true`. Lista vazia não é enviada.
 
 **Em partes** (desde 16/12, o destino cortava corpo grande): **até 3 entradas por POST**, cada um **abaixo de 3 KB** (se passar, divide mais e, em último caso, encurta os textos), em ordem, com **2 s entre uma e outra**; parte que falha depois das tentativas vai para o log e as outras seguem. Cada parte tem a trava contra repetição própria (`whk:<id da parte>` na `bot_config`, 45 dias); 10 s por tentativa, a 1ª e mais 3 com espera de 5, 15 e 30 s.
 

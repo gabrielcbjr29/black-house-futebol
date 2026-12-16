@@ -484,12 +484,14 @@ async function receberCmd(chatId: number, rest: string[]): Promise<Out> {
 // ---------- webhook externo (16/12, pedido do dono): só as listas do dia, uma vez por categoria, de manhã ----------
 // fut_sequencias_jogadores (odd de casa 1,60+) e fut_sequencias_times (chutes, no gol, desarmes, faltas), até 10 cada, em partes
 // (3 entradas por POST, < 3 KB, 2 s entre elas); reenvio único com
-// atualizacao: true se mudar muito antes do 1º jogo. Hora mínima em bot_config WHK_FUT_HORA (padrão 9, Brasília).
+// atualizacao: true se mudar muito antes do 1º jogo. Hora mínima em bot_config WHK_FUT_HORA (padrão 8:30, Brasília).
 // Roda a cada ?record (pg_cron de 30 em 30 min), em segundo plano.
 async function webhookListas() {
-  const hora = +(((await sb('bot_config?key=eq.WHK_FUT_HORA&select=value').catch(() => [])) ?? [])[0]?.value ?? 9) || 9;
-  const h = +new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' }).format(new Date());
-  if (h < hora) return { pulado: `antes das ${hora}h` };
+  // WHK_FUT_HORA aceita "8:30", "8h30" ou "9" (padrão 8:30, pedido do dono em 15/12)
+  const v = String(((await sb('bot_config?key=eq.WHK_FUT_HORA&select=value').catch(() => [])) ?? [])[0]?.value ?? '8:30');
+  const m = /^(\d{1,2})(?:[:h](\d{2}))?/.exec(v.trim()), ini = m ? +m[1] * 60 + +(m[2] ?? 0) : 510;
+  const [hh, mm] = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number);
+  if (hh * 60 + mm < ini) return { pulado: `antes das ${Math.floor(ini / 60)}h${String(ini % 60).padStart(2, '0')}` };
   const d = await data();
   if (d.demo || d.date !== dayBR()) return { pulado: `dados de ${d.date}` };
   const L: any = listasFut({ bot: d, now: Date.now() }), out: Record<string, unknown> = {};

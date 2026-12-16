@@ -107,7 +107,7 @@ todos os comandos de lista passam a ler `amanha/bot.json`. Custa 2 pedidos a mai
 ## Webhook externo (15/12/2026; desde 16/12 só listas e em partes, pedidos do dono)
 POST HTTPS para `BH_WEBHOOK_URL` com `X-BH-Secret` e `Authorization: Bearer` = `BH_WEBHOOK_SECRET` (hoje na `bot_config`; secrets da função passam
 na frente; URL vazia = nada). O alerta por análise NÃO vai mais. `webhookListas()` no `telegram-bot` (a cada `?record`, em segundo plano, a partir de
-`WHK_FUT_HORA` = 9h) manda `tipo: top_do_dia` com `categoria` `fut_sequencias_jogadores` (até 10, odd de casa 1,60+, 7+/10 como titular, sem banco e
+`WHK_FUT_HORA` = 8:30, aceita "8:30" ou "9") manda `tipo: top_do_dia` com `categoria` `fut_sequencias_jogadores` (até 10, odd de casa 1,60+, 7+/10 como titular, sem banco e
 sem `xp`) e `fut_sequencias_times` (até 10, TSH/TSOT/TTK/TFC, mais e menos, 7+/10). **Partes** (o destino cortava corpo grande): até 3 entradas por
 POST, < 3 KB (`partesDaLista`), com `lista_id`, `parte`, `total_partes` e `id` = `lista_id-pN` (trava por parte), em ordem com 2 s entre elas; parte
 que falha vai para o log e as outras seguem. Entrada enxuta: id, jogo, time, adversario, inicio_jogo, mercado, jogador, linha, odd_referencia,
