@@ -40,46 +40,37 @@ Leitores no navegador ──► Supabase: função linhas ───────�
 
 ## Webhook externo das análises
 
-Todo alerta das estratégias que o bot posta no Telegram (função `telegram-bot`, `alertas()`) também é enviado, em segundo plano, para um webhook seu, uma vez por análise (mesmo indo para vários inscritos). O envio nunca atrasa nem derruba o alerta: roda depois dele, com 10 s de limite por tentativa, a 1ª tentativa e mais 3 com espera de 5, 15 e 30 s; se tudo falhar, só fica no log da função. Cada análise sai uma vez só (o id enviado com sucesso fica guardado na `bot_config` como `whk:<id>` por 45 dias).
+O webhook recebe **só as listas do dia** (desde 16/12; o alerta por análise não vai mais). O Telegram não muda. O `record` do bot (pg_cron de 30 em 30 min) monta as listas a partir das **9h de Brasília** (`bot_config.WHK_FUT_HORA`) e manda **uma vez por dia por categoria**. Se até 15 min antes do 1º jogo da lista 1/3 ou mais das entradas saírem (escalação, lesão, linha que sumiu) ou sair uma das 3 primeiras, reenvia **uma vez** com `"atualizacao": true`. Tudo em segundo plano, com 10 s por tentativa, a 1ª e mais 3 com espera de 5, 15 e 30 s; falha só vai para o log. Cada lista sai uma vez só (`whk:<id>` e a foto do que foi enviado em `whk:snap:<id>`, na `bot_config`, por 45 dias). Lista vazia não é enviada.
 
-**Configurar** (Supabase deste projeto → Edge Functions → Secrets, ou `supabase secrets set BH_WEBHOOK_URL=... BH_WEBHOOK_SECRET=...`):
-- `BH_WEBHOOK_URL`: endereço HTTPS do webhook. Vazio = não envia nada e o resto segue normal.
-- `BH_WEBHOOK_SECRET`: chave que vai nos cabeçalhos `X-BH-Secret` e `Authorization: Bearer <chave>` (o seu servidor confere qualquer um dos dois).
+**Configurar:** `BH_WEBHOOK_URL` (HTTPS; vazio = nada é enviado) e `BH_WEBHOOK_SECRET`, como secrets da função no Supabase ou, sem eles, na tabela `bot_config` (é onde estão hoje). Os valores reais nunca entram no repositório.
 
-Sem os secrets, a função procura as mesmas chaves na tabela `bot_config`. Os valores reais nunca entram no repositório (ele é público); no computador, use um `.env` (já no `.gitignore`) a partir do `.env.example`.
+**Pedido:** `POST` com `Content-Type: application/json`, `X-BH-Secret: <BH_WEBHOOK_SECRET>` e `Authorization: Bearer <BH_WEBHOOK_SECRET>`.
 
-**Pedido:** `POST` com `Content-Type: application/json`, `X-BH-Secret: <BH_WEBHOOK_SECRET>` e `Authorization: Bearer <BH_WEBHOOK_SECRET>` (sem segredo cadastrado, o `Authorization` não vai). Corpo de cada análise:
+**Categorias (até 15 entradas cada, da melhor para a pior: acerto nos últimos 10, depois últimos 5, sequência seguida e Nota BH):**
+- `fut_sequencias_jogadores`: jogador com odd de casa 1,60+ e 7+ de 10 como titular acima da linha (7+ jogos), sem quem começa no banco e sem os mercados em teste; um por jogador.
+- `fut_sequencias_times`: time em chutes, chutes ao gol, desarmes e faltas cometidas (`TSH`, `TSOT`, `TTK`, `TFC`; mais e menos), 7+ de 10; o mercado vem em cada entrada; `odd_referencia` null quando nenhuma casa abriu a linha.
 
 ```json
 {
-  "tipo": "analise",
-  "id": "fut-2026-12-15-p123-SOT-0.5-o",
-  "gerado_em": "2026-12-15T20:21:07-03:00",
-  "esporte": "Futebol",
-  "jogo": "Palmeiras x Flamengo",
-  "liga": "Brasileirão",
-  "inicio_jogo": "2026-12-15T21:30:00-03:00",
-  "mercado": "Chutes ao gol",
-  "jogador": "Pedro",
-  "linha": "Over 0.5",
-  "odd_referencia": 1.8,
-  "confianca": 72,
-  "sequencia": "bateu em 8 dos últimos 10 jogos como titular",
-  "estatisticas": "Modelo BH 1,3 · chance 66% · EV +6,1% · L5 4/5 · últimos 10: 1-2-0-1-1-3-1-0-2-1 · ~80 min como titular",
-  "texto_telegram": "texto exatamente como saiu no alerta",
-  "estrategia": "Top 10 forte"
+  "tipo": "top_do_dia", "categoria": "fut_sequencias_jogadores", "id": "top-fut_sequencias_jogadores-2026-12-16",
+  "gerado_em": "2026-12-16T09:05:00-03:00", "esporte": "Futebol", "data": "2026-12-16", "atualizacao": false, "total": 15,
+  "entradas": [{
+    "id": "fut-2026-12-16-p1-SH-1.5-o", "esporte": "Futebol", "jogo": "Flamengo x Palmeiras", "liga": "Brasileirão",
+    "inicio_jogo": "2026-12-16T21:30:00-03:00", "mercado": "Chutes", "jogador": "Pedro", "time": "Flamengo", "adversario": "Palmeiras",
+    "linha": "Over 1.5", "odd_referencia": 1.72, "casa_odd": "Betano", "confianca": 74,
+    "sequencia": "bateu em 8 dos últimos 10 como titular · over em 4 jogos seguidos · 4/5 nos últimos 5",
+    "estatisticas": "média 2,1 e mediana 2 nos últimos 10 como titular (linha 1,5) · últimos 5 · últimos 10 · temporada por jogo e por 90 · em casa/fora · minutos · adversário Palmeiras cede 13,1 chutes por jogo (últimos 10) · árbitro (faltas) · Modelo BH · chance · EV · odd e outras casas",
+    "status": "Pedro: titular confirmado na escalação oficial · Palmeiras sem Fulano"
+  }]
 }
 ```
 
-- `jogo` = mandante x visitante; `jogador` = null nos mercados de time e de jogo; `confianca` = Nota BH (0–100); `odd_referencia` = a odd do alerta (melhor casa naquele momento); `estrategia` é um campo a mais (qual estratégia deu o alerta).
-- **Top do dia** (`"tipo": "top_do_dia"`, id `top-fut-<data>`): uma vez por dia, no envio diário, com `entradas` = os Top 10 Chutes e Top 10 Faltas e desarmes juntos, um por jogador, da maior Nota BH para a menor, no mesmo formato (`texto_telegram` = o bloco daquela entrada na mensagem do Top 10). A mesma linha tem o mesmo `id` no alerta e no top.
+- `jogo` = mandante x visitante; `confianca` = Nota BH (0–100); `status` = escalação do jogador e desfalques/dúvidas dos dois times. Campos a mais: `time`, `adversario`, `casa_odd`.
 - Respostas 2xx = recebido. 5xx, 408, 425, 429, timeout e erro de rede repetem; outros 4xx não repetem.
 
-**Testar:**
-- No ar (usa os secrets do Supabase): mande `/webhookteste` (ou `/webhookteste top`) para o bot; só o administrador pode. O bot responde com o HTTP e o número de tentativas.
-- No computador: `BH_WEBHOOK_URL=https://... BH_WEBHOOK_SECRET=... node scripts/webhook-teste.mjs` (`--top` para um top do dia, `--mostrar` só imprime o JSON). O id de teste começa com `teste-` e tem `"teste": true`.
+**Testar:** `/webhookteste` (uma lista de exemplo) ou `/webhookteste sequencias` (um exemplo de cada categoria) no bot, só o administrador; ou `BH_WEBHOOK_URL=... BH_WEBHOOK_SECRET=... node scripts/webhook-teste.mjs [--sequencias] [--mostrar]`. Os exemplos usam dados fictícios, id `teste-…` e `"teste": true`.
 
-Código: `bot/_shared/webhook-core.js` (envio, tentativas, trava de repetição; cópia do mesmo arquivo do repositório da NBA), `bot/_shared/webhook-fut.js` (formato), `bot/_shared/webhook.ts` (config do Supabase); testes em `test/webhook.test.js`.
+Código: `bot/_shared/webhook-core.js` (cópia do repositório da NBA), `bot/_shared/webhook-fut.js` (listas e formato), `bot/_shared/webhook.ts`; `webhookListas()` no `telegram-bot`; testes em `test/webhook.test.js`.
 
 ## Comandos
 

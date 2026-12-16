@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { postWebhook, cabecalhos, criarEnvio, isoBR, htmlParaTexto, seqTxt, linhaTxt, WH } from '../bot/_shared/webhook-core.js';
-import { analiseFut, topFut, exemploFut, idFut } from '../bot/_shared/webhook-fut.js';
+import { listasFut, exemplosFut, CATEGORIAS_FUT } from '../bot/_shared/webhook-fut.js';
+import { mudouMuito, enviarLista } from '../bot/_shared/webhook-core.js';
 
 const resp = status => ({ ok: status >= 200 && status < 300, status, text: async () => '' });
 const semEspera = () => { const w = []; return { w, sleep: async ms => { w.push(ms); } }; };
@@ -91,34 +92,52 @@ test('criarEnvio.fundo: devolve na hora, entrega ao waitUntil e nunca lança', a
 });
 
 
-const R = { id: 'p123', n: 'Pedro', t: 'Flamengo', o: 'Palmeiras', home: false, lg: 71, utc: '2026-12-16T00:30:00Z', k: 'p', m: 'SOT', s: 'o', l: 0.5,
-  p: .66, d: 1.75, b: 'Betano', e: .061, pj: 1.3, hit: [8, 10], h5: [4, 5], sq: [1, 2, 0, 1, 1, 3, 1, 0, 2, 1], nt: 72, ms: 80, st: 'xi' };
-test('analiseFut: alerta no formato combinado', () => {
-  const a = analiseFut({ r: R, x: { open_odd: 1.8, odd: 1.7 }, date: '2026-12-15', texto: 'texto do alerta', estrategia: 'Top 10 forte', agora: new Date('2026-12-15T23:00:00Z') });
-  for (const k of CAMPOS) assert.ok(k in a, k);
-  assert.equal(a.id, 'fut-2026-12-15-p123-SOT-0.5-o');
-  assert.deepEqual([a.esporte, a.jogo, a.liga, a.mercado, a.jogador, a.linha, a.odd_referencia, a.confianca], ['Futebol', 'Palmeiras x Flamengo', 'Brasileirão', 'Chutes ao gol', 'Pedro', 'Over 0.5', 1.8, 72]);
-  assert.equal(a.inicio_jogo, '2026-12-15T21:30:00-03:00');
-  assert.equal(a.sequencia, 'bateu em 8 dos últimos 10 jogos como titular');
-  assert.match(a.estatisticas, /Modelo BH 1,3 · chance 66% · EV \+6,1%/);
-  assert.equal(a.texto_telegram, 'texto do alerta');
-  assert.equal(a.estrategia, 'Top 10 forte');
+const CAMPOS_LISTA = ['id', 'esporte', 'jogo', 'liga', 'inicio_jogo', 'mercado', 'jogador', 'linha', 'odd_referencia', 'confianca', 'sequencia', 'estatisticas', 'status'];
+test('exemplosFut: um corpo por categoria, no formato de lista', () => {
+  const ex = exemplosFut(new Date('2026-12-16T12:00:00Z'));
+  assert.deepEqual(ex.map(b => b.categoria), CATEGORIAS_FUT);
+  for (const b of ex) {
+    assert.equal(b.tipo, 'top_do_dia'); assert.equal(b.teste, true); assert.match(b.id, /^teste-/); assert.equal(b.esporte, 'Futebol');
+    assert.equal(b.entradas.length, 1);
+    for (const e of b.entradas) for (const k of CAMPOS_LISTA) assert.ok(k in e, `${b.categoria}.${k}`);
+  }
+  const j = ex[0].entradas[0], t = ex[1].entradas[0];
+  assert.deepEqual([j.jogador, j.linha, j.odd_referencia, j.confianca, j.liga], ['Jogador Exemplo', 'Over 1.5', 1.72, 74, 'Brasileirão']);
+  assert.equal(j.sequencia, 'bateu em 8 dos últimos 10 como titular · over em 4 jogos seguidos · 4/5 nos últimos 5');
+  assert.match(j.estatisticas, /média 2,1 e mediana 2/);
+  assert.match(j.estatisticas, /em casa 2,6 \(7 j\) e fora 2 \(7 j\); hoje em casa/);
+  assert.match(j.estatisticas, /Palmeiras cede 13,1 chutes por jogo/);
+  assert.match(j.status, /titular confirmado/); assert.match(j.status, /Palmeiras sem Desfalque Exemplo/);
+  assert.deepEqual([t.jogador, t.time, t.mercado, t.odd_referencia], [null, 'Flamengo', 'Faltas cometidas do time', null]);
+  assert.match(t.estatisticas, /árbitro Árbitro Exemplo: 27,1 faltas/);
 });
-test('analiseFut: mercado de time/jogo sem jogador; under', () => {
-  const a = analiseFut({ r: { ...R, id: 't9', k: 't', n: 'Flamengo', m: 'TFC', s: 'u', l: 12.5, home: true }, date: '2026-12-15' });
-  assert.deepEqual([a.jogador, a.linha, a.jogo, a.mercado], [null, 'Under 12.5', 'Flamengo x Palmeiras', 'Faltas do time']);
-  assert.equal(a.sequencia, 'bateu em 8 dos últimos 10 jogos');
+test('listasFut: odd 1,60+ nos jogadores, 4 mercados de time, L10 70%+, jogo começado fora, ordem', () => {
+  const date = '2026-12-16', utc = '2026-12-16T20:00:00Z', velho = '2026-12-16T10:00:00Z';
+  const p = (id, o) => ({ id, n: 'J' + id, t: 'A', o: 'B', home: true, g: 1, lg: 39, utc, k: 'p', m: 'SH', s: 'o', l: 1.5, d: 1.8, hit: [8, 10], h5: [4, 5], nt: 60, st: 'xi', ...o });
+  const t = (id, o) => ({ ...p(id, o), k: 't', n: 'A', ...o });
+  const bot = { date, inj: [], rows: [p('a', { hit: [10, 10] }), p('a', { m: 'SOT', l: .5, hit: [9, 10] }), p('b'), p('c', { d: 1.5 }), p('d', { d: null }), p('e', { hit: [6, 10] }),
+    p('f', { utc: velho }), p('g', { st: 'banco' }), p('h', { xp: 1 }), p('i', { hit: [6, 6] }),
+    t('t1', { m: 'TFC', hit: [9, 10] }), t('t1', { m: 'TSH', hit: [8, 10] }), t('t2', { m: 'TCOR', hit: [10, 10] }), t('t3', { m: 'TTK', hit: [7, 10], d: null })],
+    rowsU: [t('t4', { m: 'TSOT', s: 'u', hit: [10, 10] })] };
+  const L = listasFut({ bot, now: Date.parse('2026-12-16T12:00:00Z') });
+  assert.deepEqual(L.fut_sequencias_jogadores.map(e => e.jogador), ['Ja', 'Jb']);
+  assert.deepEqual(L.fut_sequencias_times.map(e => `${e.time} ${e.mercado} ${e.linha}`), ['A Chutes ao gol do time Under 1.5', 'A Faltas cometidas do time Over 1.5', 'A Chutes do time Over 1.5', 'A Desarmes do time Over 1.5']);
 });
-test('topFut: um por jogador, da maior nota para a menor, mesmo id do alerta', () => {
-  const t = topFut({ date: '2026-12-15', linhas: [{ ...R, nt: 60 }, { ...R, id: 'p2', nt: 80 }, { ...R, m: 'SH', l: 1.5, nt: 90 }], textos: { [idFut('2026-12-15', { ...R, m: 'SH', l: 1.5 })]: 'bloco' } });
-  assert.equal(t.tipo, 'top_do_dia'); assert.equal(t.id, 'top-fut-2026-12-15');
-  assert.deepEqual(t.entradas.map(e => e.id), ['fut-2026-12-15-p123-SH-1.5-o', 'fut-2026-12-15-p2-SOT-0.5-o']);
-  assert.equal(t.entradas[0].texto_telegram, 'bloco');
+test('mudouMuito: 1/3 fora ou uma das 3 primeiras', () => {
+  const a = ['1', '2', '3', '4', '5', '6'];
+  assert.equal(mudouMuito(a, a), false);
+  assert.equal(mudouMuito(a, ['1', '2', '3', '4', '8', '9']), true);
+  assert.equal(mudouMuito(a, ['1', '9', '3', '4', '5', '6']), true);
 });
-test('exemploFut: id de teste sempre novo', () => {
-  const e = exemploFut(new Date('2026-12-15T23:00:00Z'));
-  assert.match(e.id, /^teste-fut-/); assert.equal(e.teste, true);
-  for (const k of CAMPOS) assert.ok(k in e, k);
+test('enviarLista: 1ª vez envia, depois só reenvia uma vez se mudar muito antes do jogo', async () => {
+  const { rest } = fakeRest(), corpos = [];
+  const envio = { enviar: async b => { corpos.push(b); return { ok: true }; } };
+  const o = (ids, now) => enviarLista({ envio, rest, base: 'top-x-d', ids, inicio: Date.parse('2026-12-16T20:00:00Z'), now: Date.parse(now), corpo: at => ({ at }) });
+  assert.equal((await o(['a', 'b', 'c'], '2026-12-16T12:00:00Z')).fase, 'primeira');
+  assert.equal((await o(['a', 'b', 'c'], '2026-12-16T12:30:00Z')).pulado, 'sem mudança grande');
+  assert.equal((await o(['x', 'b', 'c'], '2026-12-16T15:00:00Z')).fase, 'atualizacao');
+  assert.equal((await o(['y', 'z', 'c'], '2026-12-16T15:30:00Z')).pulado, 'já enviada e atualizada hoje');
+  assert.deepEqual(corpos, [{ at: false }, { at: true }]);
 });
 
 // PostgREST de mentira (só o que o armazém usa) para conferir a trava de repetição
@@ -128,7 +147,7 @@ function fakeRest() {
   const q = path => { const u = new URL('http://x/' + path); return { tabela: u.pathname.slice(1), key: u.searchParams.get('key')?.replace(/^eq\./, ''), value: u.searchParams.get('value')?.replace(/^eq\./, '') }; };
   const rest = async (path, init = {}) => {
     const { key, value } = q(path), m = init.method ?? 'GET';
-    if (m === 'POST') { const b = JSON.parse(init.body); if (!db.has(b.key)) db.set(b.key, { value: b.value, updated_at: b.updated_at }); return null; }
+    if (m === 'POST') { const b = JSON.parse(init.body), merge = /merge-duplicates/.test(init.headers?.Prefer ?? ''); if (merge || !db.has(b.key)) db.set(b.key, { value: b.value, updated_at: b.updated_at }); return null; }
     if (m === 'GET') return db.has(key) ? [db.get(key)] : [];
     if (m === 'PATCH') { const cur = db.get(key); if (cur && (value == null || cur.value === value)) db.set(key, { ...cur, ...JSON.parse(init.body) }); return null; }
     if (m === 'DELETE') { db.delete(key); return null; }
